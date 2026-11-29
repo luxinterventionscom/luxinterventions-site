@@ -30,6 +30,7 @@ Memoria di lavoro per chi (persona o assistente) riprende il progetto.
    con lente, dossier Dev.→Rap.→Fac., riepiloghi Excel/PDF, 3 temi (Bleu nuit & Verre per difetto), FR·EN·DE·IT, coffre cifrato sincronizzato.
    File: `app.js` (interfaccia), `core.js` (coffre + sync), `viewer.js`, `i18n.js`, `sw.js`, `vendor/` (pdf.js, Apache-2.0).
    Versione: `VERSION` in app.js + `?v=` in index.html + `CACHE`/SHELL in sw.js. Un solo coffre (scelta A).
+   🔍 **La lente d'ingrandimento sull'anteprima (al passaggio del mouse) NON si toglie mai** (richiesta del titolare).
 
 Indirizzi: vedi `LIENS.md`. Tutti i dati delle app sono **cifrati** nel browser: il server vede solo byte illeggibili.
 
