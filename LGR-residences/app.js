@@ -5,11 +5,12 @@ import * as C from './core.js';
 import { S, put, get, live, trash, restore } from './core.js';
 import { tr, LANGS } from './i18n.js';
 import { openPdf, pdfPageUrl, pdfText, kindOf, attachLens, zoomView } from './viewer.js';
+let VIEW = 'list', TS = 260; // vue liste / vignettes et taille des vignettes (réglées plus bas, par appareil)
 import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -44,6 +45,7 @@ const stClass = (d) => ({ payee: 'ok', accepte: 'ok', acceptee: 'ok', refuse: 'b
 const synName = (id) => (get('syn', id) || {}).nom || '';
 const resName = (id) => (get('res', id) || {}).nom || '';
 const cliName = (id) => (get('cli', id) || {}).nom || '';
+const dosNo = (id) => (id && (get('dos', id) || {}).no) || '';
 const getAny = (id) => get('doc', id) || get('ass', id);
 const colOf = (d) => (d && d.type === 'ass' ? 'ass' : 'doc');
 const resAddr = (r) => r ? [[r.rue, r.num].filter(Boolean).join(' '), [r.cp, r.ville].filter(Boolean).join(' '), r.pays && r.pays !== 'Luxembourg' ? r.pays : ''].filter(Boolean).join(', ') : '';
@@ -59,7 +61,7 @@ function sheet(html, { wide = false, onClose } = {}) {
   document.body.appendChild(el); sheets.push({ el, onClose });
   el.addEventListener('mousedown', (e) => { if (e.target === el) closeSheet(); });
   translate(el);
-  const f = el.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=file]),select,textarea'); if (f && matchMedia('(pointer:fine)').matches) setTimeout(() => f.focus(), 30);
+  const f = el.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=file]),select,textarea'); if (f && matchMedia('(pointer:fine)').matches) f.focus();
   return el.firstElementChild;
 }
 function closeSheet() { const s = sheets.pop(); if (s) { s.el.remove(); if (s.onClose) s.onClose(); } }
@@ -171,10 +173,13 @@ function render() {
   side(); tabs();
   const main = $('#main');
   if (r === 'doc' && id) { SEL = id; main.innerHTML = ''; viewDoc(main, id); $('#prev').innerHTML = ''; return; }
+  VIEW = ls.get('lgrView', 'list'); TS = ls.get('lgrTile', 260);
   const V = { ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
   V(main);
   translate(main);
-  const wantPrev = (r === 'docs' || r === 'ass') && innerWidth >= 1100, cur = SEL && getAny(SEL);
+  if ($('[data-th]', main)) loadThumbs(main);
+  document.body.classList.toggle('gridview', VIEW === 'grid' && r === 'docs');
+  const wantPrev = ((r === 'docs' && VIEW !== 'grid') || r === 'ass') && innerWidth >= 1100, cur = SEL && getAny(SEL);
   if (wantPrev && cur && colOf(cur) === (r === 'ass' ? 'ass' : 'doc')) preview($('#prev'), SEL); else $('#prev').innerHTML = wantPrev ? `<div class="empty">${esc(t('Choisissez un document pour le voir ici.'))}</div>` : '';
 }
 function side() {
@@ -230,12 +235,13 @@ const hayCache = new Map();
 function hay(d) {
   const c = hayCache.get(d.id); if (c && c.u === d.u) return c.h;
   const r = get('res', d.res) || {}, s = get('syn', d.syn) || {};
-  const h = norm([TYPES[d.type], t(TYPES[d.type]), TYPE_LONG[d.type], t(TYPE_LONG[d.type]), d.no, s.nom, r.nom, resAddr(r), d.objet, d.notes, d.montant != null ? String(d.montant).replace('.', ',') : '', d.montant, dmy(d.date), d.date, stLabel(d), t(stLabel(d)), fileName(d), d.txt, d.cie, d.police, cliName(d.cli), d.type === 'ass' ? 'assurance prise en charge sinistre' : ''].join(' '));
+  const h = norm([TYPES[d.type], t(TYPES[d.type]), TYPE_LONG[d.type], t(TYPE_LONG[d.type]), d.no, s.nom, r.nom, resAddr(r), d.objet, d.notes, d.montant != null ? String(d.montant).replace('.', ',') : '', d.montant, dmy(d.date), d.date, stLabel(d), t(stLabel(d)), fileName(d), d.txt, d.cie, d.police, cliName(d.cli), d.dos ? 'dossier ' + dosNo(d.dos) : '', d.type === 'ass' ? 'assurance prise en charge sinistre' : ''].join(' '));
   hayCache.set(d.id, { u: d.u, h }); return h;
 }
 function filterDocs(f) {
   const p = period(f), q = norm(f.q).split(/\s+/).filter(Boolean);
-  let out = live('doc').filter((d) => (!f.type || d.type === f.type) && (!f.syn || d.syn === f.syn) && (!f.res || d.res === f.res) && (!f.st || d.st === f.st) && (!p || (d.date >= p[0] && d.date <= p[1])) && (!q.length || q.every((w) => hay(d).includes(w))));
+  const src = f.type === 'ass' ? live('ass') : f.type ? live('doc') : [...live('doc'), ...live('ass')];
+  let out = src.filter((d) => (!f.type || d.type === f.type) && (!f.syn || d.syn === f.syn) && (!f.res || d.res === f.res) && (!f.cli || d.cli === f.cli) && (!f.st || d.st === f.st) && (!p || (d.date >= p[0] && d.date <= p[1])) && (!q.length || q.every((w) => hay(d).includes(w))));
   const k = SORT.k, dir = SORT.d;
   const val = (d) => k === 'montant' ? (d.montant ?? -1) : k === 'no' ? norm(d.no) : k === 'res' ? norm(resName(d.res)) : k === 'type' ? d.type : (d.date || '') + (d.added || '');
   out.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
@@ -250,16 +256,17 @@ function filterBar(f, { prefix = 'f' } = {}) {
   const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom));
   const ress = live('res').filter((r) => !f.syn || r.syn === f.syn).sort((a, b) => a.nom.localeCompare(b.nom));
   const years = [...new Set([new Date().getFullYear(), ...live('doc').map((d) => +String(d.date).slice(0, 4)).filter(Boolean)])].sort((a, b) => b - a);
-  const stOpts = f.type ? Object.entries(STATES[f.type] || {}) : [...Object.entries(STATES.fac), ...Object.entries(STATES.dev)];
+  const stOpts = f.type ? Object.entries(STATES[f.type] || {}) : [...new Map([...Object.entries(STATES.fac), ...Object.entries(STATES.dev), ...Object.entries(STATES.ass)]).entries()];
   const chip = (v, l) => `<button class="chip${f.type === v ? ' on' : ''}" data-a="${prefix}type" data-v="${v}">${esc(t(l))}</button>`;
-  return `<div class="chips">${chip('', 'Tous')}${chip('fac', 'Fac.')}${chip('dev', 'Dev.')}${chip('rap', 'Rap.')}
+  return `<div class="chips">${chip('', 'Tous')}${chip('fac', 'Fac.')}${chip('dev', 'Dev.')}${chip('rap', 'Rap.')}${chip('ass', 'Ass.')}
     <select class="chip sel" data-f="${prefix}" name="per">${[['all', 'Toutes les dates'], ['m0', 'Ce mois-ci'], ['m1', 'Le mois dernier'], ['q1', 'T1'], ['q2', 'T2'], ['q3', 'T3'], ['q4', 'T4'], ['s1', '1er semestre'], ['s2', '2e semestre'], ['y', 'Année'], ['custom', 'Du… au…']].map(([v, l]) => `<option value="${v}"${f.per === v ? ' selected' : ''}>📅 ${esc(t(l))}</option>`).join('')}</select>
     ${/^(q|s|y)/.test(f.per) ? `<select class="chip sel" data-f="${prefix}" name="y">${years.map((y) => `<option${+f.y === y ? ' selected' : ''}>${y}</option>`).join('')}</select>` : ''}
     ${f.per === 'custom' ? `<input class="chip sel" type="date" data-f="${prefix}" name="from" value="${esc(f.from)}"><input class="chip sel" type="date" data-f="${prefix}" name="to" value="${esc(f.to)}">` : ''}
     <select class="chip sel" data-f="${prefix}" name="syn"><option value="">🏢 ${esc(t('Tous les syndics'))}</option>${syns.map((s) => `<option value="${s.id}"${f.syn === s.id ? ' selected' : ''}>${esc(s.nom)}</option>`).join('')}</select>
     <select class="chip sel" data-f="${prefix}" name="res"><option value="">🏠 ${esc(t('Toutes les résidences'))}</option>${ress.map((r) => `<option value="${r.id}"${f.res === r.id ? ' selected' : ''}>${esc(r.nom)}</option>`).join('')}</select>
+    ${live('cli').length ? `<select class="chip sel" data-f="${prefix}" name="cli"><option value="">👤 ${esc(t('Tous les clients'))}</option>${live('cli').sort((a, b) => a.nom.localeCompare(b.nom)).map((c) => `<option value="${c.id}"${f.cli === c.id ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}</select>` : ''}
     <select class="chip sel" data-f="${prefix}" name="st"><option value="">● ${esc(t('Tous les états'))}</option>${stOpts.map(([v, l]) => `<option value="${v}"${f.st === v ? ' selected' : ''}>● ${esc(t(l))}</option>`).join('')}</select>
-    ${f.type || f.per !== 'all' || f.syn || f.res || f.st ? `<button class="chip clr" data-a="${prefix}clear">✕ ${esc(t('Effacer les filtres'))}</button>` : ''}</div>`;
+    ${f.type || f.per !== 'all' || f.syn || f.res || f.cli || f.st ? `<button class="chip clr" data-a="${prefix}clear">✕ ${esc(t('Effacer les filtres'))}</button>` : ''}</div>`;
 }
 const tag = (d) => `<span class="tag t-${d.type}">${esc(t(TYPES[d.type]))}</span>`;
 const stTag = (d) => stLabel(d) ? `<span class="st ${stClass(d)}">● ${esc(t(stLabel(d)))}</span>` : '<span class="st mut">—</span>';
@@ -269,15 +276,91 @@ function viewDocs(main) {
   const list = filterDocs(F), tot = totals(list);
   const th = (k, l, cls = '') => `<th class="${cls} sortable${SORT.k === k ? ' on' : ''}" data-a="sort" data-k="${k}">${esc(t(l))}${SORT.k === k ? (SORT.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
   const none = !live('doc').length;
-  main.innerHTML = `<div class="mhead"><h2>${esc(t('Documents'))}</h2><span class="mut small">${esc(perLabel(F))}</span></div>
-  <div class="search"><span>🔍</span><input id="q" type="search" placeholder="Rechercher : n°, résidence, syndic, mot du document…" value="${esc(F.q)}" autocomplete="off"></div>
+  const nq = norm(F.q).trim();
+  const clis = F.cli ? [get('cli', F.cli)].filter(Boolean) : nq.length >= 3 ? live('cli').filter((c) => nq.split(/\s+/).every((w) => norm(c.nom + ' ' + resName(c.res)).includes(w))).slice(0, 3) : [];
+  main.innerHTML = `<div class="mhead"><h2>${esc(t('Documents'))}</h2><span class="mut small">${esc(perLabel(F))}</span><span class="grow"></span>
+    <span class="row viewsw"><button class="chip${VIEW === 'list' ? ' on' : ''}" data-a="view" data-v="list">☰ ${esc(t('Liste'))}</button><button class="chip${VIEW === 'grid' ? ' on' : ''}" data-a="view" data-v="grid">▦ ${esc(t('Vignettes'))}</button></span></div>
+  <div class="search"><span>🔍</span><input id="q" type="search" placeholder="Rechercher : client, n°, n° de dossier, résidence, syndic, assurance, mot du document…" value="${esc(F.q)}" autocomplete="off"></div>
   ${filterBar(F)}
-  ${none ? emptyDocs() : list.length ? `<table class="docs"><thead><tr>${th('type', 'Type')}${th('no', 'N°')}${th('res', 'Résidence · syndic')}${th('date', 'Date')}${th('montant', 'Montant', 'r')}<th>${esc(t('État'))}</th></tr></thead><tbody>
-    ${list.slice(0, LIMIT).map((d) => `<tr class="${d.id === SEL ? 'sel' : ''}" data-a="open" data-id="${d.id}"><td>${tag(d)}</td><td><b>${esc(d.no || '—')}</b>${d.dos ? ' <span class="mut" title="dossier">🔗</span>' : ''}</td><td>${esc(resName(d.res) || '—')}<div class="mut small">${esc(synName(d.syn))}${d.objet ? ' · ' + esc(d.objet) : ''}</div></td><td>${dmy(d.date)}</td><td class="r">${money(d.montant)}</td><td>${stTag(d)}</td></tr>`).join('')}
+  ${clis.map(clientCard).join('')}
+  ${none ? emptyDocs() : list.length && VIEW === 'grid' ? tilesHtml(list.slice(0, LIMIT)) + (list.length > LIMIT ? `<button class="btn g wide" data-a="more">${esc(t('Afficher plus ({0} de plus)', list.length - LIMIT))}</button>` : '') : list.length ? `<table class="docs"><thead><tr>${th('type', 'Type')}${th('no', 'N°')}${th('res', 'Résidence · syndic')}${th('date', 'Date')}${th('montant', 'Montant', 'r')}<th>${esc(t('État'))}</th></tr></thead><tbody>
+    ${list.slice(0, LIMIT).map((d) => `<tr class="${d.id === SEL ? 'sel' : ''}" data-a="open" data-id="${d.id}"><td>${tag(d)}</td><td><b>${esc(d.no || '—')}</b>${d.dos ? ' <span class="mut" title="dossier">🔗</span>' : ''}</td><td>${esc(resName(d.res) || '—')}<div class="mut small">${esc([cliName(d.cli), synName(d.syn), d.cie].filter(Boolean).join(' · '))}${d.objet ? ' · ' + esc(d.objet) : ''}</div></td><td>${dmy(d.date)}</td><td class="r">${money(d.montant)}</td><td>${stTag(d)}</td></tr>`).join('')}
     </tbody></table>${list.length > LIMIT ? `<button class="btn g wide" data-a="more">${esc(t('Afficher plus ({0} de plus)', list.length - LIMIT))}</button>` : ''}`
     : `<div class="empty">${esc(t('Aucun document ne correspond.'))}</div>`}
   <div class="bar"><span class="small">${esc((tot.n === 1 ? t('1 document') : t('{0} documents', tot.n)))}<br>${esc(t('factures {0} · à payer {1}', money(tot.fac), money(tot.apayer)))}</span>
-  <span class="row"><button class="btn g" data-a="xls">⬇️ Excel</button><button class="btn g" data-a="pdf">🖨️ PDF</button><button class="btn" data-a="add">＋ ${esc(t('Document'))}</button></span></div>`;
+  <span class="row wrap"><button class="btn g" data-a="xls">⬇️ Excel</button><button class="btn g" data-a="pdf">🖨️ PDF</button><button class="btn" data-a="add">＋ ${esc(t('Document'))}</button>${VIEW === 'grid' ? zoomBar() : ''}</span></div>`;
+}
+// ── fiche « tout sur un client » (recherche) ──
+function clientCard(c) {
+  const r = get('res', c.res), sy = r ? get('syn', r.syn) : null;
+  const all = [...live('doc'), ...live('ass')];
+  const doss = [...new Set(all.filter((d) => d.cli === c.id && d.dos).map((d) => d.dos))];
+  const loose = all.filter((d) => d.cli === c.id && !d.dos);
+  return `<div class="card clicard"><div class="row between"><div><div class="mut small">👤 ${esc(t('Client'))} · ${esc(t(CLI_TYPES[c.type] || 'Autre'))}</div><div class="cbig">${esc(c.nom)}</div>
+    <div class="mut small">${r ? '🏠 ' + esc(r.nom) + (resAddr(r) ? ', ' + esc(resAddr(r)) : '') : ''}${sy ? ' · 🏢 ' + esc(sy.nom) : ''}${c.tel ? ' · 📞 ' + esc(c.tel) : ''}${c.email ? ' · ✉️ ' + esc(c.email) : ''}</div></div>
+    <span class="row"><button class="chip on" data-a="cliRecap" data-id="${c.id}">📊 ${esc(t('Récapitulatif du client'))}</button><button class="chip" data-a="acli" data-id="${c.id}">🛡️ ${esc(t('Prises en charge'))}</button></span></div>
+    ${doss.map((dos) => { const l = all.filter((x) => x.dos === dos), first = l.find((x) => x.type !== 'ass') || l[0], fac = l.filter((x) => x.type === 'fac'), ass = l.filter((x) => x.type === 'ass');
+      return `<div class="clidos">${chain(first)}${ass.map((a) => `<div class="small">🛡️ ${esc(a.cie || t('Assurance'))} ${esc(a.no || '')} : ${esc(t('pris en charge'))} <b>${money(a.montant)}</b> ${stTag(a)}${a.franchise != null ? ` · ${esc(t('Franchise'))} ${money(a.franchise)}` : ''}</div>`).join('')}${fac.map((x) => `<div class="small">💶 ${esc(t('Facture'))} ${esc(x.no)} : <b>${money(x.montant)}</b> ${stTag(x)}</div>`).join('')}</div>`; }).join('')}
+    ${loose.length ? `<div class="small mut">${esc(t('Hors dossier'))} : ${loose.map((x) => `<button class="lnk" data-a="go" data-id="${x.id}">${esc(docTitle(x))}</button>`).join(' · ')}</div>` : ''}
+    ${!doss.length && !loose.length ? `<div class="small mut">${esc(t('Aucun document lié à ce client pour l’instant.'))}</div>` : ''}</div>`;
+}
+// ── vignettes 1re page + étiquette ──
+// barre de zoom en bas à droite (comme Word) : plus grand = moins de documents par ligne, jusqu'à un seul
+const zoomBar = () => `<div class="zoombar"><button data-a="tz" data-v="-1" aria-label="−">−</button><input id="tsize" type="range" min="140" max="1200" step="20" value="${TS}" aria-label="Zoom"><button data-a="tz" data-v="1" aria-label="+">＋</button><span id="tzv">${Math.round(TS / 2.6)} %</span></div>`;
+function tilesHtml(list) {
+  return `<div class="tiles" style="--tile:${TS}px">${list.map((d) => `<button class="tile${d.id === SEL ? ' sel' : ''}" data-a="big" data-id="${d.id}"><div class="timg"${d.file ? ` data-th="${d.id}"` : ''}><span class="tico">${d.file ? (kindOf(d.file.mime, d.file.name) === 'file' ? (/xls|sheet|csv/i.test(d.file.mime + d.file.name) ? '📊' : '📝') : '⏳') : '—'}</span></div>
+    <div class="tlbl">${tag(d.type === 'ass' && d.cie ? { ...d, type: 'ass' } : d)}${d.type === 'ass' && d.cie ? `<b>${esc(d.cie)}</b> ` : ''}<b>${esc(d.no || '—')}</b> · ${dmy(d.date)}<br><span class="mut">${esc([resName(d.res), cliName(d.cli), synName(d.syn)].filter(Boolean).join(' · '))}</span><br>${d.montant != null ? `<b>${money(d.montant)}</b> ` : ''}${stTag(d)}${d.dos ? ` <span class="mut">· 🔗 ${esc(dosNo(d.dos) || '')}</span>` : ''}</div></button>`).join('')}</div>`;
+}
+const thumbUrls = new Map(); let thumbQ = [], thumbBusy = 0, thumbObs = null;
+async function makeThumb(d) {
+  const fid = d.file.id;
+  if (thumbUrls.has(fid)) return thumbUrls.get(fid);
+  let bytes = await C.thumbGet(fid).catch(() => null);
+  if (!bytes) {
+    const v = await fileView(d);
+    if (v.kind === 'file') return '';
+    const src = v.kind === 'pdf' ? await pdfPageUrl(v.pdf, 1, 500) : v.raw;
+    const img = new Image(); img.src = src; await img.decode();
+    const k = Math.min(1, 500 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    if (v.kind === 'pdf') URL.revokeObjectURL(src);
+    bytes = new Uint8Array(await (await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82))).arrayBuffer());
+    C.thumbSet(fid, bytes).catch(() => {});
+  }
+  const u = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })); thumbUrls.set(fid, u); return u;
+}
+function pumpThumbs() {
+  while (thumbBusy < 2 && thumbQ.length) {
+    const el = thumbQ.shift(), d = getAny(el.dataset.th); if (!d || !d.file || !el.isConnected) continue;
+    thumbBusy++;
+    makeThumb(d).then((u) => { if (u && el.isConnected) el.innerHTML = `<img alt="" src="${u}">`; else if (el.isConnected) el.querySelector('.tico').textContent = '📄'; })
+      .catch(() => { if (el.isConnected) el.querySelector('.tico').textContent = '⚠️'; }).finally(() => { thumbBusy--; pumpThumbs(); });
+  }
+}
+function loadThumbs(root) {
+  if (thumbObs) thumbObs.disconnect(); thumbQ = [];
+  thumbObs = new IntersectionObserver((es) => { es.forEach((e) => { if (e.isIntersecting) { thumbObs.unobserve(e.target); thumbQ.push(e.target); } }); pumpThumbs(); }, { rootMargin: '300px' });
+  $$('[data-th]', root).forEach((el) => thumbObs.observe(el));
+}
+// ── en grand : étiquette en haut, ‹ › pour passer au document suivant ──
+const bigLabel = (d) => `${tag(d)}<b>${esc(d.type === 'ass' ? (d.cie || '') + ' ' + (d.no || '') : d.no || '—')}</b> <span class="mut">· ${dmy(d.date)}${resName(d.res) ? ' · ' + esc(resName(d.res)) : ''}${cliName(d.cli) ? ' · ' + esc(cliName(d.cli)) : ''}${synName(d.syn) ? ' · ' + esc(synName(d.syn)) : ''} ·</span> <b>${money(d.montant)}</b> ${stTag(d)}${d.dos ? ` <span class="mut">· 🔗 ${esc(t('Dossier'))} ${esc(dosNo(d.dos))}</span>` : ''}`;
+const fileSvg = (d) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#fff"/><text x="300" y="360" font-size="90" text-anchor="middle">${d.file ? '📝' : '—'}</text><text x="300" y="460" font-family="sans-serif" font-size="22" text-anchor="middle" fill="#333">${esc(d.file ? d.file.name : '')}</text></svg>`);
+function navIds(id) {
+  const r = route()[0];
+  const ids = (r === 'ass' ? filterAss(AF) : r === 'docs' ? filterDocs(F) : []).map((x) => x.id);
+  return ids.includes(id) ? ids : [id];
+}
+async function openBig(id, ids = navIds(id), startPage = 1) {
+  let i = Math.max(0, ids.indexOf(id));
+  const mk = async (d, pg = 1) => {
+    let v = null; try { v = d.file ? await fileView(d) : null; } catch { v = null; }
+    const pdf = v && v.kind === 'pdf';
+    return { src: !v || v.kind === 'file' ? fileSvg(d) : await pageUrl(v, pdf ? pg : 1), label: bigLabel(d), pages: pdf ? v.pages : 1, onPage: pdf ? (p) => pageUrl(v, p) : null, pos: ids.length > 1 ? `${i + 1} / ${ids.length} · ← →` : '', page: pg };
+  };
+  const first = await mk(getAny(id), startPage);
+  translate(document.body);
+  zoomView(first.src, { ...first, nav: ids.length > 1 ? async (dir) => { i = (i + dir + ids.length) % ids.length; SEL = ids[i]; return mk(getAny(ids[i])); } : null });
 }
 function emptyDocs() {
   const s = live('syn').length, r = live('res').length;
@@ -311,7 +394,7 @@ function chain(d) {
   if (!d.dos) return '';
   const order = { dev: 0, rap: 1, fac: 2, ass: 3 };
   const l = [...live('doc'), ...live('ass')].filter((x) => x.dos === d.dos).sort((a, b) => order[a.type] - order[b.type] || (a.date > b.date ? 1 : -1));
-  return `<div class="chain">${l.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button class="${x.id === d.id ? 'cur' : ''}" data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>`;
+  return `<div class="dosno">🔗 ${esc(t('Dossier n°'))} <b>${esc(dosNo(d.dos) || '—')}</b> <button class="lnk" data-a="dosno" data-dos="${esc(d.dos)}" data-tt="Changer le numéro du dossier">✏️</button></div><div class="chain">${l.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button class="${x.id === d.id ? 'cur' : ''}" data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>`;
 }
 function docInfo(d) {
   if (d.type === 'ass') return assInfo(d);
@@ -343,7 +426,7 @@ async function viewerInto(box, d) {
     const img = $('img', box);
     img.onerror = () => { box.innerHTML = `<div class="paper nofile">${esc(t('Ce navigateur ne sait pas afficher ce format (HEIC : utilisez Safari).'))}<br><br><button class="btn" data-a="ddl" data-id="${d.id}">⬇️ ${esc(t('Télécharger'))}</button></div>`; };
     attachLens(img);
-    img.ondblclick = () => zoomView(u, { title: docTitle(d), pages: v.pages, page: n, onPage: (p) => pageUrl(v, p) });
+    img.ondblclick = () => openBig(d.id, navIds(d.id), n);
     let tap = 0; img.addEventListener('touchend', () => { const now = Date.now(); if (now - tap < 350) img.ondblclick(); tap = now; });
   };
   box.onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { n = Math.min(v.pages, Math.max(1, n + +b.dataset.pg)); draw(); } };
@@ -380,6 +463,7 @@ function guess(text, name, d) {
   const nt = norm(T);
   const r = live('res').find((x) => x.nom && nt.includes(norm(x.nom))); if (r) { g.res = r.id; g.syn = r.syn; }
   if (!g.syn) { const s = live('syn').find((x) => x.nom && nt.includes(norm(x.nom))); if (s) g.syn = s.id; }
+  const c = live('cli').find((x) => x.nom && x.nom.length > 3 && nt.includes(norm(x.nom))); if (c) { g.cli = c.id; if (!g.res && c.res) { g.res = c.res; g.syn = (get('res', c.res) || {}).syn || g.syn; } }
   return g;
 }
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,.doc,.docx,.xls,.xlsx,.csv,.odt,.ods,application/pdf,image/*';
@@ -410,7 +494,7 @@ function addDocs(files, mode = 'doc') {
       return assForm(d, { file: f, bytes, thumb, step: `${i} / ${queue.length}`, guessed: g, onSave: () => { saved++; next(); }, onSkip: next });
     }
     const g = guess(txt.text, f.name);
-    const d = { type: g.type || 'fac', no: g.no || '', date: g.date || today(), syn: g.syn || F.syn || '', res: g.res || F.res || '', montant: g.montant ?? null, objet: '', notes: '', txt: txt.text };
+    const d = { type: g.type || 'fac', no: g.no || '', date: g.date || today(), syn: g.syn || F.syn || '', res: g.res || F.res || '', cli: g.cli || F.cli || '', montant: g.montant ?? null, objet: '', notes: '', txt: txt.text };
     d.st = DEF_ST[d.type];
     let thumb = '';
     try { if (kind === 'img') thumb = URL.createObjectURL(f); else if (kind === 'pdf') { const p = await openPdf(bytes); thumb = await pdfPageUrl(p, 1, 900); p.destroy(); } } catch { thumb = ''; }
@@ -425,10 +509,11 @@ function docForm(d, { file, bytes, thumb, step, guessed = {}, onSave, onSkip } =
   const sg = (k) => guessed[k] != null && guessed[k] !== '' ? ` <span class="sugg" data-tt="Proposé d’après le document : vérifiez">✨</span>` : '';
   const s = sheet(`<h3>${esc(t(isNew ? 'Nouveau document' : 'Modifier le document'))}${step ? ` <span class="mut small">· ${esc(t('fichier {0}', step))}</span>` : ''}</h3>
     <div class="dform">${thumb ? `<div class="thumb"><img src="${thumb}" alt=""></div>` : file ? `<div class="thumb file">📄<br><small>${esc(file.name)}</small></div>` : ''}
-    <form data-f="doc"><div class="typepick">${Object.entries(TYPES).map(([k, l]) => `<label class="chip${d.type === k ? ' on' : ''}"><input type="radio" name="type" value="${k}"${d.type === k ? ' checked' : ''} hidden>${esc(t(l))} <small>${esc(t(TYPE_LONG[k]))}</small></label>`).join('')}${sg('type')}</div>
+    <form data-f="doc"><div class="typepick">${Object.entries(TYPES).filter(([k]) => k !== 'ass').map(([k, l]) => `<label class="chip${d.type === k ? ' on' : ''}"><input type="radio" name="type" value="${k}"${d.type === k ? ' checked' : ''} hidden>${esc(t(l))} <small>${esc(t(TYPE_LONG[k]))}</small></label>`).join('')}${sg('type')}</div>
     <div class="grid2"><label>${esc(t('N°'))}${sg('no')}<input name="no" value="${esc(d.no)}" placeholder="F-2026-118" required></label><label>${esc(t('Date'))}${sg('date')}<input name="date" type="date" value="${esc(d.date)}" required></label></div>
     <div class="grid2"><label>${esc(t('Syndic · gérance · agence'))}${sg('syn')}<span class="row"><select name="syn">${synOptions(d.syn)}</select><button type="button" class="btn g sq" data-a="qsyn" data-tt="Nouveau syndic">＋</button></span></label>
     <label>${esc(t('Résidence'))}${sg('res')}<span class="row"><select name="res">${resOptions(d.syn, d.res)}</select><button type="button" class="btn g sq" data-a="qres" data-tt="Nouvelle résidence">＋</button></span></label></div>
+    <label>${esc(t('Client'))}${sg('cli')}<span class="row"><select name="cli">${cliOptions(d.res, d.cli)}</select><button type="button" class="btn g sq" data-a="qcli" data-tt="Nouveau client">＋</button></span></label>
     <label>${esc(t('Objet / désignation'))}<input name="objet" value="${esc(d.objet)}" placeholder="Remplacement du cylindre, fuite toiture…"></label>
     <div class="grid2"><label>${esc(t('Montant (€)'))}${sg('montant')}<input name="montant" inputmode="decimal" value="${d.montant != null ? esc(String(d.montant).replace('.', ',')) : ''}" placeholder="1 240,00"></label>
     <label class="stsel">${esc(t('État'))}<select name="st"></select></label></div>
@@ -443,20 +528,23 @@ function docForm(d, { file, bytes, thumb, step, guessed = {}, onSave, onSkip } =
     if (e.target.name === 'type') { $$('.typepick .chip', s).forEach((c) => c.classList.toggle('on', c.querySelector('input').checked)); fillSt(); }
     if (e.target.name === 'syn') f.res.innerHTML = resOptions(f.syn.value, f.res.value && (get('res', f.res.value) || {}).syn === f.syn.value ? f.res.value : '');
     if (e.target.name === 'res' && f.res.value && !f.syn.value) { const r = get('res', f.res.value); if (r) { f.syn.innerHTML = synOptions(r.syn); f.res.innerHTML = resOptions(r.syn, r.id); } }
+    if (e.target.name === 'res' || e.target.name === 'syn') f.cli.innerHTML = cliOptions(f.res.value, f.cli.value);
+    if (e.target.name === 'cli' && f.cli.value && !f.res.value) { const c = get('cli', f.cli.value); if (c && c.res) { const rr = get('res', c.res); f.syn.innerHTML = synOptions(rr ? rr.syn : ''); f.res.innerHTML = resOptions(rr ? rr.syn : '', c.res); } }
   });
   s.addEventListener('click', (e) => {
     const a = e.target.closest('[data-a]'); if (!a) return;
     if (a.dataset.a === 'x') closeSheet();
     if (a.dataset.a === 'skip') { closeSheet(); onSkip(); }
     if (a.dataset.a === 'qsyn') synForm({}, (x) => { f.syn.innerHTML = synOptions(x.id); f.res.innerHTML = resOptions(x.id, ''); });
-    if (a.dataset.a === 'qres') resForm({ syn: f.syn.value }, (x) => { f.syn.innerHTML = synOptions(x.syn); f.res.innerHTML = resOptions(x.syn, x.id); });
+    if (a.dataset.a === 'qres') resForm({ syn: f.syn.value }, (x) => { f.syn.innerHTML = synOptions(x.syn); f.res.innerHTML = resOptions(x.syn, x.id); f.cli.innerHTML = cliOptions(x.id, f.cli.value); });
+    if (a.dataset.a === 'qcli') cliForm({ res: f.res.value }, (x) => { f.cli.innerHTML = cliOptions(f.res.value, x.id); });
   });
   f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = f.querySelector('button:not([type=button])'); btn.disabled = true;
     try {
       const rec = isNew ? { ...d } : get('doc', d.id);
-      Object.assign(rec, { type: f.type.value, no: f.no.value.trim(), date: f.date.value, syn: f.syn.value, res: f.res.value, objet: f.objet.value.trim(), notes: f.notes.value.trim(), montant: parseAmount(f.montant.value), st: f.st.value || '' });
+      Object.assign(rec, { type: f.type.value, no: f.no.value.trim(), date: f.date.value, syn: f.syn.value, res: f.res.value, cli: f.cli.value, objet: f.objet.value.trim(), notes: f.notes.value.trim(), montant: parseAmount(f.montant.value), st: f.st.value || '' });
       if (rec.type === 'fac' && rec.st === 'payee' && !rec.payeLe) rec.payeLe = today();
       const nf = f.file && f.file.files[0];
       const src = file || nf;
@@ -556,6 +644,10 @@ function viewDossiers(main) {
   main.innerHTML = `<div class="mhead"><h2>${esc(t('Dossiers d’intervention'))}</h2></div><p class="mut">${esc(t('Un dossier relie le devis, le rapport et la facture d’une même intervention. Ouvrez un document et touchez « 🔗 Relier ».'))}</p>
   ${list.length ? `<div class="cards">${list.map((l) => { const d = l.find((x) => x.type !== 'ass') || l[0]; const f = l.find((x) => x.type === 'fac'); return `<div class="card"><b class="cname">🏠 ${esc(resName(d.res) || '—')}</b><div class="mut small">${esc(synName(d.syn))}${d.objet ? ' · ' + esc(d.objet) : ''}</div>${chain(d)}${f ? `<div class="small">${esc(t('Facture'))} : <b>${money(f.montant)}</b> ${stTag(f)}</div>` : `<div class="small mut">${esc(t('Pas encore de facture'))}</div>`}${l.filter((x) => x.type === 'ass').map((x) => `<div class="small">🛡️ ${esc(x.cie || t('Assurance'))} : <b>${money(x.montant)}</b> ${stTag(x)}</div>`).join('')}</div>`; }).join('')}</div>` : `<div class="empty">${esc(t('Aucun dossier pour l’instant.'))}</div>`}`;
 }
+function nextDosNo() {
+  const y = new Date().getFullYear(), n = Math.max(0, ...live('dos').map((x) => (String(x.no).match(new RegExp('^' + y + '-(\\d+)$')) || [])[1] || 0).map(Number));
+  return `${y}-${String(n + 1).padStart(3, '0')}`;
+}
 function linkForm(d) {
   const cands = [...live('doc'), ...live('ass')].filter((x) => x.id !== d.id && (!d.res || x.res === d.res || !x.res)).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 80);
   const s = sheet(`<h3>🔗 ${esc(t('Dossier d’intervention'))}</h3><p class="mut small">${esc(t('Reliez ce document au devis, au rapport ou à la facture de la même intervention.'))}</p>
@@ -572,7 +664,11 @@ function linkForm(d) {
       const dos = me.dos || o.dos || C.uid();
       if (o.dos && me.dos && o.dos !== me.dos) [...live('doc'), ...live('ass')].filter((x) => x.dos === o.dos).forEach((x) => { x.dos = dos; put(colOf(x), x); });
       me.dos = dos; o.dos = dos; if (!me.res && o.res) { me.res = o.res; me.syn = o.syn; }
-      put(colOf(me), me); put(colOf(o), o); closeSheet(); toast(t('Relié')); render();
+      put(colOf(me), me); put(colOf(o), o);
+      if (!get('dos', dos)) put('dos', { id: dos, no: nextDosNo() });
+      const mem = [...live('doc'), ...live('ass')].filter((x) => x.dos === dos), cl = (mem.find((x) => x.type === 'ass' && x.cli) || mem.find((x) => x.cli) || {}).cli;
+      if (cl) mem.filter((x) => !x.cli).forEach((x) => { x.cli = cl; put(colOf(x), x); }); // le client du dossier passe sur tous ses documents
+      closeSheet(); toast(t('Relié')); render();
     }
   };
 }
@@ -777,8 +873,8 @@ function viewRecap(main) {
 }
 function recapTitle(f) {
   const parts = [f.type ? t({ fac: 'Factures', dev: 'Devis', rap: 'Rapports' }[f.type]) : t('Documents')];
-  if (f.syn) parts.push(synName(f.syn)); if (f.res) parts.push(resName(f.res));
-  parts.push(perLabel(f)); if (f.st) parts.push(t((STATES.fac[f.st] || STATES.dev[f.st] || '')));
+  if (f.syn) parts.push(synName(f.syn)); if (f.res) parts.push(resName(f.res)); if (f.cli) parts.push(cliName(f.cli));
+  parts.push(perLabel(f)); if (f.st) parts.push(t((STATES.fac[f.st] || STATES.dev[f.st] || STATES.ass[f.st] || '')));
   return parts.join(' · ');
 }
 function recapHeadHtml(f) {
@@ -969,9 +1065,9 @@ async function onClick(e) {
     case 'more': LIMIT += 300; render(); break;
     case 'sort': SORT = { k: a.dataset.k, d: SORT.k === a.dataset.k ? -SORT.d : (a.dataset.k === 'date' || a.dataset.k === 'montant' ? -1 : 1) }; ls.set('lgrSort', SORT); render(); break;
     case 'ftype': F.type = a.dataset.v; if (F.st && !(STATES[F.type] || {})[F.st]) F.st = ''; saveF(); render(); break;
-    case 'fclear': F = { ...F, type: '', per: 'all', syn: '', res: '', st: '' }; saveF(); render(); break;
+    case 'fclear': F = { ...F, type: '', per: 'all', syn: '', res: '', cli: '', st: '' }; saveF(); render(); break;
     case 'rtype': R.type = a.dataset.v; if (R.st && !(STATES[R.type] || {})[R.st]) R.st = ''; saveR(); render(); break;
-    case 'rclear': R = { ...R, type: '', per: 'all', syn: '', res: '', st: '' }; saveR(); render(); break;
+    case 'rclear': R = { ...R, type: '', per: 'all', syn: '', res: '', cli: '', st: '' }; saveR(); render(); break;
     case 'fsyn': e.preventDefault(); F = { ...F, syn: id, res: '' }; saveF(); location.hash = '#/docs'; render(); break;
     case 'fres': e.preventDefault(); F = { ...F, res: id, syn: (get('res', id) || {}).syn || '' }; saveF(); location.hash = '#/docs'; render(); break;
     case 'recsyn': R = { ...R, syn: id, res: '' }; saveR(); location.hash = '#/recap'; break;
@@ -987,6 +1083,11 @@ async function onClick(e) {
     case 'editres': resForm(get('res', id)); break;
     case 'soc': socForm(); break;
     case 'addass': addDocs(null, 'ass'); break;
+    case 'tz': setTile(TS + (+a.dataset.v) * (TS < 400 ? 40 : 100)); break;
+    case 'view': VIEW = a.dataset.v; ls.set('lgrView', VIEW); render(); break;
+    case 'big': SEL = id; $$('.tile.sel').forEach((x) => x.classList.remove('sel')); a.classList.add('sel'); openBig(id); break;
+    case 'cliRecap': R = { ...R, type: '', per: 'all', syn: '', res: '', st: '', cli: id }; ls.set('lgrRecap', R); location.hash = '#/recap'; break;
+    case 'dosno': { const dos = a.dataset.dos, cur = get('dos', dos) || { id: dos, no: '' }; passForm('Numéro du dossier', [['no', 'N° du dossier (le vôtre ou celui de la gérance)', 'text']], async (f) => { const no = f.no.value.trim(); if (!no) throw new Error(t('Numéro vide')); put('dos', { ...cur, id: dos, no }); closeSheet(); render(); }); const inp = $('.sheet [name=no]'); if (inp) inp.value = cur.no || nextDosNo(); break; }
     case 'newcli': cliForm({ res: a.dataset.res || '' }); break;
     case 'editcli': cliForm(get('cli', id)); break;
     case 'acli': e.preventDefault(); AF = { ...AF, cli: id }; saveA(); location.hash = '#/ass'; render(); break;
@@ -1012,9 +1113,15 @@ async function onClick(e) {
     case 'bk1': case 'bk2': toast(t('Préparation…')); download(await C.backupBlob(k === 'bk2'), `LGR-sauvegarde-${today()}${k === 'bk2' ? '-complete' : ''}.lgr`); break;
   }
 }
+function setTile(v) {
+  TS = Math.max(140, Math.min(1200, v)); ls.set('lgrTile', TS);
+  const g = $('.tiles'); if (g) g.style.setProperty('--tile', TS + 'px');
+  const i = $('#tsize'); if (i && +i.value !== TS) i.value = TS; const z = $('#tzv'); if (z) z.textContent = Math.round(TS / 2.6) + ' %';
+}
 function onInput(e) {
   const el = e.target;
   if (el.id === 'q') { F.q = el.value; LIMIT = 200; clearTimeout(onInput.t); onInput.t = setTimeout(() => { const pos = el.selectionStart; render(); const q = $('#q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch { /* */ } } }, 180); return; }
+  if (el.id === 'tsize') { setTile(+el.value); return; }
   if (el.id === 'aq') { AF.q = el.value; clearTimeout(onInput.t); onInput.t = setTimeout(() => { const pos = el.selectionStart; render(); const q = $('#aq'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch { /* */ } } }, 180); return; }
   if (el.id === 'rq') { F.rq = el.value; clearTimeout(onInput.t); onInput.t = setTimeout(() => { render(); const q = $('#rq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 180); return; }
   if (e.type !== 'change' || !el.dataset.f) return;

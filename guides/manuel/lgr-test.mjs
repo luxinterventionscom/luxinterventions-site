@@ -141,6 +141,34 @@ await p.click('a[href="#/clients"]'); await W(p, 500); ok((await p.textContent('
 await shot(p, '16-clients');
 await p.click('.side a[href="#/dossiers"]'); await W(p, 400); ok((await p.textContent('.main')).includes('Foyer'), 'Dossiers : l’assurance apparaît dans le dossier');
 await p.click('.side a[href="#/docs"]'); await W(p, 400);
+// 🔎 « tout sur un client », n° de dossier, vignettes, zoom, grand affichage avec ‹ ›
+await p.fill('#q', 'copropriete tilleuls'); await W(p, 700);
+const card = N(await p.textContent('.clicard').catch(() => ''));
+ok(/Dossier n°\s*\d{4}-\d{3}/.test(card) && card.includes('S-2026-4455') && card.includes('Foyer') && card.includes('1 100,00'), 'fiche client : dossier numéroté, assurance Foyer, montant (' + (card.match(/Dossier n°\s*\S+/) || [''])[0] + ')');
+ok((await p.$$('table.docs tbody tr')).length >= 4, 'recherche par client : le dossier entier (client passé sur Dev., Rap., Fac.) → ' + (await p.$$('table.docs tbody tr')).length);
+await shot(p, '18-fiche-client');
+await p.fill('#q', ''); await W(p, 600);
+await p.click('[data-a=view][data-v=grid]'); await W(p, 500);
+ok((await p.$$('.tiles .tile')).length === 6, 'vue vignettes : 6 vignettes (documents + assurance)');
+await p.waitForFunction(() => document.querySelectorAll('.tiles .timg img').length >= 4, null, { timeout: 30000 }).catch(() => {});
+ok((await p.$$('.tiles .timg img')).length >= 4, 'vignettes : 1re page affichée (' + (await p.$$('.tiles .timg img')).length + ')');
+const w1 = await p.$eval('.tiles .tile', (e) => e.getBoundingClientRect().width);
+await p.click('.zoombar [data-v="1"]'); await p.click('.zoombar [data-v="1"]'); await W(p, 300);
+const w2 = await p.$eval('.tiles .tile', (e) => e.getBoundingClientRect().width);
+await p.$eval('#tsize', (e) => { e.value = 1200; e.dispatchEvent(new Event('input', { bubbles: true })); }); await W(p, 300);
+const w3 = await p.$eval('.tiles .tile', (e) => e.getBoundingClientRect().width), gw = await p.$eval('.tiles', (e) => e.getBoundingClientRect().width);
+ok(w2 > w1 && w3 > gw * 0.9, 'barre de zoom : plus grand → moins par ligne, jusqu’à un seul (' + [w1, w2, w3, gw].map(Math.round).join(' / ') + ')');
+await p.$eval('#tsize', (e) => { e.value = 260; e.dispatchEvent(new Event('input', { bubbles: true })); }); await W(p, 300);
+await shot(p, '19-vignettes');
+await p.click('.tiles .tile'); await p.waitForSelector('.zoomov .znav', { timeout: 20000 }); await W(p, 800);
+const l1 = await p.textContent('.zoomov .ztitle'); await p.keyboard.press('ArrowRight'); await W(p, 1500); const l2 = await p.textContent('.zoomov .ztitle');
+ok(l1 !== l2 && /\d+ \/ 6/.test(await p.textContent('.zoomov .zpos')), 'grand affichage : étiquette + flèche → document suivant (' + (await p.textContent('.zoomov .zpos')) + ')');
+await shot(p, '20-grand');
+await p.click('.zoomov [data-z=close]'); await p.click('[data-a=view][data-v=list]'); await W(p, 400);
+// 📊 récapitulatif du client
+await p.fill('#q', 'copropriete tilleuls'); await W(p, 700); await p.click('.clicard [data-a=cliRecap]'); await W(p, 700);
+ok((await p.$$('.recapbox tbody tr')).length >= 4 && (await p.textContent('.recapbox .rhead')).includes('Copropriété Tilleuls'), 'récapitulatif du client : ' + (await p.$$('.recapbox tbody tr')).length + ' lignes');
+await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
 // sync
 await p.click('[href="#/reglages"]'); await p.click('[data-a=enablesync]'); await p.fill('.sheet [name=code]', 'faux'); await p.click('.sheet button:not([type=button])'); await W(p, 800);
 ok((await p.textContent('.sheet .err')).includes('incorrect'), 'mauvais code refusé');
@@ -158,7 +186,7 @@ const { c: ph, p: q } = await ctx({ width: 390, height: 844 }, { deviceScaleFact
 await q.goto(U); await q.waitForSelector('[data-a=have]'); await q.click('[data-a=have]'); await q.fill('[name=p]', 'mauvaise clé longue'); await q.click('form button'); await W(q, 3000);
 ok((await q.textContent('.err')).includes('incorrecte'), 'iPhone : mauvaise clé refusée');
 await q.fill('[name=p]', PASS); await q.click('form button'); await q.waitForSelector('#tabs a', { timeout: 30000 }); await W(q, 2500);
-ok((await q.$$('table.docs tbody tr')).length === 5, 'iPhone : 5 documents arrivés du serveur');
+ok((await q.$$('table.docs tbody tr')).length === 6, 'iPhone : 5 documents + 1 assurance arrivés du serveur');
 await q.click('#tabs a[href="#/ass"]'); await W(q, 600); ok((await q.$$('table.docs tbody tr')).length === 1, 'iPhone : la prise en charge est arrivée'); await shot(q, '17-iphone-assurances'); await q.click('#tabs a[href="#/docs"]'); await W(q, 400);
 await shot(q, '10-iphone-docs');
 await q.fill('#q', 'Tilleuls'); await W(q, 600); await shot(q, '11-iphone-search');
@@ -172,19 +200,19 @@ ok(!q.errs.length, 'iPhone : aucune erreur JS ' + q.errs.slice(0, 3).join(' | ')
 // clé de secours sur un 3e appareil
 const { c: c3, p: r } = await ctx({ width: 1100, height: 800 });
 await r.goto(U); await r.click('[data-a=have]'); await r.click('[data-a=rec]'); await r.fill('[name=p]', code.toLowerCase()); await r.click('form button'); await r.waitForSelector('.side', { timeout: 30000 }); await W(r, 2000);
-ok((await r.$$('table.docs tbody tr')).length === 5, '3e appareil : ouvert avec la clé de secours');
+ok((await r.$$('table.docs tbody tr')).length === 6, '3e appareil : ouvert avec la clé de secours');
 // langues
 for (const l of ['en', 'de', 'it']) { await r.click('[href="#/reglages"]'); await r.click(`[data-lang=${l}]`); await W(r, 300); await r.click('[href="#/docs"]'); await W(r, 300); }
 await shot(r, '13-it');
 ok((await r.textContent('.side')).includes('Impostazioni') && (await r.textContent('.main')).includes('Documenti'), 'langue IT');
 // verrouiller / déverrouiller
 await p.click('[href="#/reglages"]'); await p.click('[data-a=lock]'); await p.waitForSelector('[data-f=unlock]'); await p.fill('[name=p]', PASS); await p.click('form button'); await p.waitForSelector('.side', { timeout: 30000 }); await W(p, 800);
-ok((await p.$$('table.docs tbody tr')).length === 5, 'verrouiller puis rouvrir');
+ok((await p.$$('table.docs tbody tr')).length === 6, 'verrouiller puis rouvrir');
 // corbeille
 await p.click('table.docs tbody tr:has-text("D-2026-131")'); await p.click('#prev [data-a=del]'); await p.click('.sheet [data-a=yes]'); await W(p, 500);
-ok((await p.$$('table.docs tbody tr')).length === 4, 'mis à la corbeille');
+ok((await p.$$('table.docs tbody tr')).length === 5, 'mis à la corbeille');
 await p.goto(U + '#/corbeille'); await W(p, 1500); await p.click('[data-a=restore]'); await W(p, 400); await p.click('[href="#/reglages"]'); await p.click('[href="#/docs"]').catch(() => {}); await p.goto(U + '#/docs'); await W(p, 800);
-ok((await p.$$('table.docs tbody tr')).length === 5, 'restauré depuis la corbeille');
+ok((await p.$$('table.docs tbody tr')).length === 6, 'restauré depuis la corbeille');
 ok(!p.errs.length && !r.errs.length, 'aucune erreur JS à la fin ' + [...p.errs, ...r.errs].slice(0, 3).join(' | '));
 await b.close();
 console.log(fails ? `\n${fails} ÉCHEC(S)` : '\nTOUT OK');
