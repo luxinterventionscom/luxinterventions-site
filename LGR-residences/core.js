@@ -34,8 +34,8 @@ const fSet = (k, v) => tx('files', 'readwrite', (s) => s.put(v, k));
 const fKeys = () => tx('files', 'readonly', (s) => s.getAllKeys());
 
 export const uid = () => [...randomBytes(10)].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 16);
-export const emptyDb = () => ({ v: 1, syn: {}, res: {}, doc: {}, soc: {} });
-export const COLS = ['syn', 'res', 'doc'];
+export const emptyDb = () => ({ v: 1, syn: {}, res: {}, doc: {}, cli: {}, ass: {}, soc: {} });
+export const COLS = ['syn', 'res', 'doc', 'cli', 'ass']; // cli = clients, ass = prises en charge des assurances
 
 export const S = { meta: null, dek: null, token: '', db: emptyDb(), etag: '', dirty: false, online: navigator.onLine, server: '', lastSync: 0, err: '' };
 const listeners = new Set();

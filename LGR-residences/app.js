@@ -9,7 +9,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.0.2';
+export const VERSION = '1.1.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -26,10 +26,13 @@ const setTheme = (k) => { document.documentElement.dataset.theme = THEMES[k] ? k
 setTheme(ls.get('lgrTheme', 'verre'));
 
 // ── Formats ──
-const TYPES = { fac: 'Fac.', dev: 'Dev.', rap: 'Rap.' };
-const TYPE_LONG = { fac: 'Facture', dev: 'Devis', rap: 'Rapport' };
-const STATES = { fac: { apayer: 'À payer', payee: 'Payée' }, dev: { attente: 'En attente', accepte: 'Accepté', refuse: 'Refusé' }, rap: {} };
-const DEF_ST = { fac: 'apayer', dev: 'attente', rap: '' };
+const TYPES = { fac: 'Fac.', dev: 'Dev.', rap: 'Rap.', ass: 'Ass.' };
+const TYPE_LONG = { fac: 'Facture', dev: 'Devis', rap: 'Rapport', ass: 'Prise en charge' };
+const STATES = { fac: { apayer: 'À payer', payee: 'Payée' }, dev: { attente: 'En attente', accepte: 'Accepté', refuse: 'Refusé' }, rap: {}, ass: { attente: 'En attente', acceptee: 'Acceptée', refusee: 'Refusée', payee: 'Payée' } };
+const DEF_ST = { fac: 'apayer', dev: 'attente', rap: '', ass: 'attente' };
+const CLI_TYPES = { proprietaire: 'Propriétaire', locataire: 'Locataire', copro: 'Copropriété', autre: 'Autre' };
+// compagnies connues (pour reconnaître le nom dans le PDF) ; la liste de l'app se remplit aussi avec celles déjà saisies
+const KNOWN_CIES = ['Foyer', 'La Luxembourgeoise', 'Lalux', 'AXA', 'Bâloise', 'Allianz', 'Generali', 'DKV', 'Helvetia', 'Zurich', 'Ethias', 'AG Insurance', 'La Mobilière', 'P&V'];
 const SYN_TYPES = { syndic: 'Syndic', gerance: 'Gérance', agence: 'Agence' };
 const money = (n) => (n == null || n === '' || isNaN(n)) ? '—' : new Intl.NumberFormat(LOC[LANG] || 'fr-FR', { style: 'currency', currency: 'EUR' }).format(n);
 const dmy = (iso) => { if (!iso) return '—'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
@@ -37,11 +40,14 @@ const today = () => new Date().toISOString().slice(0, 10);
 const parseAmount = (v) => { const s = String(v ?? '').replace(/[\s  ’']/g, '').replace(/€|eur/i, ''); if (!s) return null; const n = parseFloat(/,\d{1,2}$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const stLabel = (d) => (STATES[d.type] || {})[d.st] || '';
-const stClass = (d) => ({ payee: 'ok', accepte: 'ok', refuse: 'bad', apayer: 'warn', attente: 'mut' })[d.st] || 'mut';
+const stClass = (d) => ({ payee: 'ok', accepte: 'ok', acceptee: 'ok', refuse: 'bad', refusee: 'bad', apayer: 'warn', attente: 'mut' })[d.st] || 'mut';
 const synName = (id) => (get('syn', id) || {}).nom || '';
 const resName = (id) => (get('res', id) || {}).nom || '';
+const cliName = (id) => (get('cli', id) || {}).nom || '';
+const getAny = (id) => get('doc', id) || get('ass', id);
+const colOf = (d) => (d && d.type === 'ass' ? 'ass' : 'doc');
 const resAddr = (r) => r ? [[r.rue, r.num].filter(Boolean).join(' '), [r.cp, r.ville].filter(Boolean).join(' '), r.pays && r.pays !== 'Luxembourg' ? r.pays : ''].filter(Boolean).join(', ') : '';
-const docTitle = (d) => `${t(TYPES[d.type])} ${d.no || '—'}`;
+const docTitle = (d) => d.type === 'ass' ? `${t('Ass.')} ${d.cie || ''} ${d.no || '—'}`.replace(/\s+/g, ' ') : `${t(TYPES[d.type])} ${d.no || '—'}`;
 const fileName = (d) => (d.file && d.file.name) || 'document';
 
 // ── Toast et feuilles (modales) ──
@@ -165,20 +171,21 @@ function render() {
   side(); tabs();
   const main = $('#main');
   if (r === 'doc' && id) { SEL = id; main.innerHTML = ''; viewDoc(main, id); $('#prev').innerHTML = ''; return; }
-  const V = { docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
+  const V = { ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
   V(main);
   translate(main);
-  if (r === 'docs' && SEL && get('doc', SEL) && innerWidth >= 1100) preview($('#prev'), SEL); else $('#prev').innerHTML = r === 'docs' && innerWidth >= 1100 ? `<div class="empty">${esc(t('Choisissez un document pour le voir ici.'))}</div>` : '';
+  const wantPrev = (r === 'docs' || r === 'ass') && innerWidth >= 1100, cur = SEL && getAny(SEL);
+  if (wantPrev && cur && colOf(cur) === (r === 'ass' ? 'ass' : 'doc')) preview($('#prev'), SEL); else $('#prev').innerHTML = wantPrev ? `<div class="empty">${esc(t('Choisissez un document pour le voir ici.'))}</div>` : '';
 }
 function side() {
   const s = S.db.soc || {}, el = $('.side'); if (!el) return;
   const r = route()[0];
-  const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') ? ' on' : ''}" href="#/${k}">`;
+  const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') || (k === 'ass' && r === 'clients') ? ' on' : ''}" href="#/${k}">`;
   const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom));
   const cnt = {}; live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
     <div class="brand">LGR<small>Lux Gestion Résidences</small></div>
-    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('recap')}📊 ${esc(t('Récapitulatifs'))}</a>
+    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>
     <div class="sec">${esc(t('Mes syndics'))}</div><div class="synlist">${syns.map((x) => `<a class="nav sm${F.syn === x.id && r === 'docs' ? ' on' : ''}" href="#/docs" data-a="fsyn" data-id="${x.id}">${esc(x.nom)} <span class="mut">· ${cnt[x.id] || 0}</span></a>`).join('') || `<div class="mut small pad">${esc(t('Aucun pour l’instant'))}</div>`}</div>
     <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
 }
@@ -194,8 +201,8 @@ function syncBadge() {
 }
 function tabs() {
   const r = route()[0], el = $('#tabs');
-  const T = [['docs', '🗂️', 'Documents'], ['syndics', '🏢', 'Syndics'], ['residences', '🏠', 'Résidences'], ['recap', '📊', 'Récap.'], ['reglages', '⚙️', 'Réglages']];
-  el.innerHTML = T.map(([k, i, l]) => `<a href="#/${k}" class="${r === k || (k === 'docs' && r === 'doc') ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
+  const T = [['docs', '🗂️', 'Documents'], ['syndics', '🏢', 'Syndics'], ['residences', '🏠', 'Résidences'], ['ass', '🛡️', 'Assur.'], ['recap', '<img class="tabimg" src="./icons/recap-96.webp" alt="">', 'Récap.'], ['reglages', '⚙️', 'Réglages']];
+  el.innerHTML = T.map(([k, i, l]) => `<a href="#/${k}" class="${r === k || (k === 'docs' && r === 'doc') || (k === 'ass' && r === 'clients') ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
 }
 
 // ── Filtres et recherche ──
@@ -223,7 +230,7 @@ const hayCache = new Map();
 function hay(d) {
   const c = hayCache.get(d.id); if (c && c.u === d.u) return c.h;
   const r = get('res', d.res) || {}, s = get('syn', d.syn) || {};
-  const h = norm([TYPES[d.type], t(TYPES[d.type]), TYPE_LONG[d.type], t(TYPE_LONG[d.type]), d.no, s.nom, r.nom, resAddr(r), d.objet, d.notes, d.montant != null ? String(d.montant).replace('.', ',') : '', d.montant, dmy(d.date), d.date, stLabel(d), t(stLabel(d)), fileName(d), d.txt].join(' '));
+  const h = norm([TYPES[d.type], t(TYPES[d.type]), TYPE_LONG[d.type], t(TYPE_LONG[d.type]), d.no, s.nom, r.nom, resAddr(r), d.objet, d.notes, d.montant != null ? String(d.montant).replace('.', ',') : '', d.montant, dmy(d.date), d.date, stLabel(d), t(stLabel(d)), fileName(d), d.txt, d.cie, d.police, cliName(d.cli), d.type === 'ass' ? 'assurance prise en charge sinistre' : ''].join(' '));
   hayCache.set(d.id, { u: d.u, h }); return h;
 }
 function filterDocs(f) {
@@ -302,11 +309,12 @@ async function pageUrl(v, n) {
 }
 function chain(d) {
   if (!d.dos) return '';
-  const order = { dev: 0, rap: 1, fac: 2 };
-  const l = live('doc').filter((x) => x.dos === d.dos).sort((a, b) => order[a.type] - order[b.type] || (a.date > b.date ? 1 : -1));
+  const order = { dev: 0, rap: 1, fac: 2, ass: 3 };
+  const l = [...live('doc'), ...live('ass')].filter((x) => x.dos === d.dos).sort((a, b) => order[a.type] - order[b.type] || (a.date > b.date ? 1 : -1));
   return `<div class="chain">${l.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button class="${x.id === d.id ? 'cur' : ''}" data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>`;
 }
 function docInfo(d) {
+  if (d.type === 'ass') return assInfo(d);
   const r = get('res', d.res), s = get('syn', d.syn);
   const sts = Object.entries(STATES[d.type] || {});
   return `<dl class="info"><dt>${esc(t('Syndic'))}</dt><dd>${s ? `<a href="#/docs" data-a="fsyn" data-id="${s.id}">${esc(s.nom)}</a>` : '—'}</dd>
@@ -342,13 +350,13 @@ async function viewerInto(box, d) {
   await draw();
 }
 function preview(el, id) {
-  const d = get('doc', id); if (!d) { el.innerHTML = ''; return; }
+  const d = getAny(id); if (!d) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="phead"><b class="ptitle">${esc(docTitle(d))}</b>${stTag(d)}</div><div class="pview"></div>${chain(d)}${docActions(d)}${docInfo(d)}`;
   translate(el);
   viewerInto($('.pview', el), d);
 }
 function viewDoc(main, id) {
-  const d = get('doc', id);
+  const d = getAny(id);
   if (!d) { main.innerHTML = `<div class="empty">${esc(t('Document introuvable (peut-être dans la corbeille).'))}</div>`; return; }
   main.innerHTML = `<div class="mhead"><button class="btn g" data-a="back">‹ ${esc(t('Retour'))}</button><h2>${esc(docTitle(d))}</h2>${stTag(d)}</div>
     <div class="docpage"><div class="pview"></div><div>${chain(d)}${docActions(d)}${docInfo(d)}</div></div>`;
@@ -375,25 +383,32 @@ function guess(text, name, d) {
   return g;
 }
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,.doc,.docx,.xls,.xlsx,.csv,.odt,.ods,application/pdf,image/*';
-function addDocs(files) {
+function addDocs(files, mode = 'doc') {
   if (!files || !files.length) {
-    const s = sheet(`<h3>＋ ${esc(t('Ajouter des documents'))}</h3><label class="drop"><input type="file" multiple accept="${ACCEPT}" hidden><div class="big">📥</div><b>${esc(t('Choisir des fichiers'))}</b><div class="mut small">${esc(t('PDF, JPG, PNG, HEIC, Word, Excel · plusieurs à la fois'))}</div><div class="mut small">${esc(t('Sur iMac : glissez-les ici depuis Mail ou le Finder'))}</div></label>
+    const s = sheet(`<h3>＋ ${esc(t(mode === 'ass' ? 'Ajouter des prises en charge' : 'Ajouter des documents'))}</h3><label class="drop"><input type="file" multiple accept="${ACCEPT}" hidden><div class="big">📥</div><b>${esc(t('Choisir des fichiers'))}</b><div class="mut small">${esc(t('PDF, JPG, PNG, HEIC, Word, Excel · plusieurs à la fois'))}</div><div class="mut small">${esc(t('Sur iMac : glissez-les ici depuis Mail ou le Finder'))}</div></label>
       <p class="mut small">📱 ${esc(t('Sur iPhone / iPad : dans Mail, touchez la pièce jointe → « Enregistrer dans Fichiers », puis choisissez-la ici.'))}</p><div class="row end"><button class="btn g" data-a="x">${esc(t('Annuler'))}</button></div>`);
-    $('input', s).onchange = (e) => { const fl = [...e.target.files]; closeSheet(); addDocs(fl); };
+    $('input', s).onchange = (e) => { const fl = [...e.target.files]; closeSheet(); addDocs(fl, mode); };
     const lab = $('.drop', s);
     lab.ondragover = (e) => { e.preventDefault(); lab.classList.add('over'); }; lab.ondragleave = () => lab.classList.remove('over');
-    lab.ondrop = (e) => { e.preventDefault(); const fl = [...e.dataTransfer.files]; closeSheet(); addDocs(fl); };
+    lab.ondrop = (e) => { e.preventDefault(); const fl = [...e.dataTransfer.files]; closeSheet(); addDocs(fl, mode); };
     s.onclick = (e) => { if (e.target.closest('[data-a=x]')) closeSheet(); };
     return;
   }
   const queue = [...files]; let i = 0, saved = 0;
   const next = async () => {
-    if (i >= queue.length) { if (saved) toast(t('{0} document(s) enregistré(s)', saved)); render(); return; }
+    if (i >= queue.length) { if (saved) toast(t(mode === 'ass' ? '{0} prise(s) en charge enregistrée(s)' : '{0} document(s) enregistré(s)', saved)); render(); return; }
     const f = queue[i++];
     if (f.size > 30 * 1024 * 1024) { toast(t('« {0} » est trop gros (30 Mo max.)', f.name)); return next(); }
     const bytes = new Uint8Array(await f.arrayBuffer());
     const kind = kindOf(f.type, f.name);
     const txt = kind === 'pdf' ? await pdfText(bytes) : { text: '', pages: 0 };
+    if (mode === 'ass') {
+      const g = guessAss(txt.text, f.name);
+      const d = { type: 'ass', cie: g.cie || '', no: g.no || '', police: g.police || '', date: g.date || today(), dateSin: g.dateSin || '', syn: g.syn || AF.syn || '', res: g.res || AF.res || '', cli: g.cli || AF.cli || '', montant: g.montant ?? null, franchise: g.franchise ?? null, objet: '', notes: '', txt: txt.text, st: 'attente' };
+      let thumb = '';
+      try { if (kind === 'img') thumb = URL.createObjectURL(f); else if (kind === 'pdf') { const p = await openPdf(bytes); thumb = await pdfPageUrl(p, 1, 900); p.destroy(); } } catch { thumb = ''; }
+      return assForm(d, { file: f, bytes, thumb, step: `${i} / ${queue.length}`, guessed: g, onSave: () => { saved++; next(); }, onSkip: next });
+    }
     const g = guess(txt.text, f.name);
     const d = { type: g.type || 'fac', no: g.no || '', date: g.date || today(), syn: g.syn || F.syn || '', res: g.res || F.res || '', montant: g.montant ?? null, objet: '', notes: '', txt: txt.text };
     d.st = DEF_ST[d.type];
@@ -467,7 +482,7 @@ function dragDrop() {
   addEventListener('dragenter', (e) => { if (!has(e) || document.querySelector('.sheetbg')) return; n++; dz.classList.add('on'); });
   addEventListener('dragleave', () => { if (--n <= 0) { n = 0; dz.classList.remove('on'); } });
   addEventListener('dragover', (e) => { if (has(e)) e.preventDefault(); });
-  addEventListener('drop', (e) => { if (!has(e)) return; e.preventDefault(); n = 0; dz.classList.remove('on'); if (!document.querySelector('.sheetbg')) addDocs([...e.dataTransfer.files]); });
+  addEventListener('drop', (e) => { if (!has(e)) return; e.preventDefault(); n = 0; dz.classList.remove('on'); if (!document.querySelector('.sheetbg')) addDocs([...e.dataTransfer.files], route()[0] === 'ass' ? 'ass' : 'doc'); });
 }
 
 // ── Syndics, gérances, agences ──
@@ -535,14 +550,14 @@ function viewResidences(main) {
   }).join('')}</div>`).join('') : `<div class="empty">${esc(t('Aucune résidence pour l’instant.'))}</div>`}`;
 }
 function viewDossiers(main) {
-  const docs = live('doc').filter((d) => d.dos);
+  const docs = [...live('doc'), ...live('ass')].filter((d) => d.dos), O = { dev: 0, rap: 1, fac: 2, ass: 3 };
   const by = {}; docs.forEach((d) => { (by[d.dos] = by[d.dos] || []).push(d); });
-  const list = Object.values(by).map((l) => l.sort((a, b) => ({ dev: 0, rap: 1, fac: 2 })[a.type] - ({ dev: 0, rap: 1, fac: 2 })[b.type])).sort((a, b) => (b.at(-1).date > a.at(-1).date ? 1 : -1));
+  const list = Object.values(by).map((l) => l.sort((a, b) => O[a.type] - O[b.type])).sort((a, b) => (b.at(-1).date > a.at(-1).date ? 1 : -1));
   main.innerHTML = `<div class="mhead"><h2>${esc(t('Dossiers d’intervention'))}</h2></div><p class="mut">${esc(t('Un dossier relie le devis, le rapport et la facture d’une même intervention. Ouvrez un document et touchez « 🔗 Relier ».'))}</p>
-  ${list.length ? `<div class="cards">${list.map((l) => { const d = l[0]; const f = l.find((x) => x.type === 'fac'); return `<div class="card"><b class="cname">🏠 ${esc(resName(d.res) || '—')}</b><div class="mut small">${esc(synName(d.syn))}${d.objet ? ' · ' + esc(d.objet) : ''}</div>${chain(d)}${f ? `<div class="small">${esc(t('Facture'))} : <b>${money(f.montant)}</b> ${stTag(f)}</div>` : `<div class="small mut">${esc(t('Pas encore de facture'))}</div>`}</div>`; }).join('')}</div>` : `<div class="empty">${esc(t('Aucun dossier pour l’instant.'))}</div>`}`;
+  ${list.length ? `<div class="cards">${list.map((l) => { const d = l.find((x) => x.type !== 'ass') || l[0]; const f = l.find((x) => x.type === 'fac'); return `<div class="card"><b class="cname">🏠 ${esc(resName(d.res) || '—')}</b><div class="mut small">${esc(synName(d.syn))}${d.objet ? ' · ' + esc(d.objet) : ''}</div>${chain(d)}${f ? `<div class="small">${esc(t('Facture'))} : <b>${money(f.montant)}</b> ${stTag(f)}</div>` : `<div class="small mut">${esc(t('Pas encore de facture'))}</div>`}${l.filter((x) => x.type === 'ass').map((x) => `<div class="small">🛡️ ${esc(x.cie || t('Assurance'))} : <b>${money(x.montant)}</b> ${stTag(x)}</div>`).join('')}</div>`; }).join('')}</div>` : `<div class="empty">${esc(t('Aucun dossier pour l’instant.'))}</div>`}`;
 }
 function linkForm(d) {
-  const cands = live('doc').filter((x) => x.id !== d.id && (!d.res || x.res === d.res || !x.res)).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 80);
+  const cands = [...live('doc'), ...live('ass')].filter((x) => x.id !== d.id && (!d.res || x.res === d.res || !x.res)).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 80);
   const s = sheet(`<h3>🔗 ${esc(t('Dossier d’intervention'))}</h3><p class="mut small">${esc(t('Reliez ce document au devis, au rapport ou à la facture de la même intervention.'))}</p>
     ${d.dos ? chain(d) + `<button class="btn g" data-a="unlink">✂️ ${esc(t('Retirer ce document du dossier'))}</button>` : ''}
     <div class="search"><span>🔍</span><input id="lq" placeholder="N°, objet…"></div><div class="picklist">${cands.map((x) => `<button class="pick" data-a="pick" data-id="${x.id}" data-h="${esc(hay(x).slice(0, 300))}">${tag(x)} <b>${esc(x.no || '—')}</b> <span class="mut small">${dmy(x.date)} · ${esc(resName(x.res))} ${x.objet ? '· ' + esc(x.objet) : ''}</span>${x.dos ? ' 🔗' : ''}</button>`).join('') || `<div class="mut">${esc(t('Aucun autre document pour cette résidence.'))}</div>`}</div>
@@ -551,22 +566,207 @@ function linkForm(d) {
   s.onclick = (e) => {
     const a = e.target.closest('[data-a]'); if (!a) return;
     if (a.dataset.a === 'x') closeSheet();
-    if (a.dataset.a === 'unlink') { const r = get('doc', d.id); delete r.dos; put('doc', r); closeSheet(); render(); }
+    if (a.dataset.a === 'unlink') { const r = getAny(d.id); delete r.dos; put(colOf(r), r); closeSheet(); render(); }
     if (a.dataset.a === 'pick') {
-      const o = get('doc', a.dataset.id), me = get('doc', d.id);
+      const o = getAny(a.dataset.id), me = getAny(d.id);
       const dos = me.dos || o.dos || C.uid();
-      if (o.dos && me.dos && o.dos !== me.dos) live('doc').filter((x) => x.dos === o.dos).forEach((x) => { x.dos = dos; put('doc', x); });
+      if (o.dos && me.dos && o.dos !== me.dos) [...live('doc'), ...live('ass')].filter((x) => x.dos === o.dos).forEach((x) => { x.dos = dos; put(colOf(x), x); });
       me.dos = dos; o.dos = dos; if (!me.res && o.res) { me.res = o.res; me.syn = o.syn; }
-      put('doc', me); put('doc', o); closeSheet(); toast(t('Relié')); render();
+      put(colOf(me), me); put(colOf(o), o); closeSheet(); toast(t('Relié')); render();
     }
   };
+}
+
+// ── 🛡️ Assurances : prises en charge (PDF) liées au syndic / à la résidence / au client et au dossier d'intervention ──
+let AF = { q: '', per: 'all', y: new Date().getFullYear(), from: '', to: '', syn: '', res: '', cli: '', cie: '', st: '', ...(ls.get('lgrAss', null) || {}), q: '' };
+const saveA = () => ls.set('lgrAss', { ...AF, q: '' });
+const cieList = () => [...new Set([...live('ass').map((a) => a.cie).filter(Boolean), ...KNOWN_CIES])].sort((a, b) => a.localeCompare(b));
+function cliOptions(res, sel) { return `<option value="">—</option>${live('cli').filter((c) => !res || !c.res || c.res === res || c.id === sel).sort((a, b) => a.nom.localeCompare(b.nom)).map((c) => `<option value="${c.id}"${c.id === sel ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}`; }
+function guessAss(text, name) {
+  const T = (text || '') + '\n' + (name || ''), g = {}, nt = norm(T);
+  const cie = cieList().find((c) => nt.includes(norm(c))); if (cie) g.cie = cie;
+  const sn = T.match(/(?:sinistre|dossier|schaden(?:nummer)?|claim|r[ée]f[ée]rence)\s*(?:n[°ºo]\.?|nr\.?|num[ée]ro)?\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/.]{3,24})/i); if (sn) g.no = sn[1].replace(/[.]+$/, '');
+  const po = T.match(/(?:police|contrat|polizza|policy|vertrag)\s*(?:n[°ºo]\.?|nr\.?|num[ée]ro)?\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/.]{3,24})/i); if (po) g.police = po[1].replace(/[.]+$/, '');
+  const dates = [...T.matchAll(/\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/g)].map((m) => `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`).filter((d) => !isNaN(Date.parse(d)));
+  if (dates.length) g.date = dates[0];
+  const ds = T.match(/(?:date du sinistre|survenu le|sinistre du|schadentag|data del sinistro)[^\d]{0,20}(\d{1,2})[./-](\d{1,2})[./-](20\d{2})/i); if (ds) g.dateSin = `${ds[3]}-${ds[2].padStart(2, '0')}-${ds[1].padStart(2, '0')}`;
+  const amt = (re) => { const m = [...T.matchAll(re)]; return m.length ? parseAmount(m[m.length - 1][1]) : null; };
+  const AM = '(\\d{1,3}(?:[ .’\'\\u00a0\\u202f]?\\d{3})*,\\d{2}|\\d+\\.\\d{2})';
+  const pc = amt(new RegExp('(?:pris en charge|prise en charge|indemnit[ée]|montant accord[ée]|nous prenons en charge|remboursement)[^\\d\\n]{0,50}?' + AM, 'gi')); if (pc != null) g.montant = pc;
+  const fr = amt(new RegExp('(?:franchise|selbstbeteiligung|franchigia)[^\\d\\n]{0,30}?' + AM, 'gi')); if (fr != null) g.franchise = fr;
+  const r = live('res').find((x) => x.nom && nt.includes(norm(x.nom))); if (r) { g.res = r.id; g.syn = r.syn; }
+  if (!g.syn) { const s = live('syn').find((x) => x.nom && nt.includes(norm(x.nom))); if (s) g.syn = s.id; }
+  const c = live('cli').find((x) => x.nom && x.nom.length > 3 && nt.includes(norm(x.nom))); if (c) { g.cli = c.id; if (!g.res && c.res) { g.res = c.res; g.syn = (get('res', c.res) || {}).syn || g.syn; } }
+  return g;
+}
+function assInfo(d) {
+  const r = get('res', d.res), s = get('syn', d.syn), c = get('cli', d.cli);
+  return `<dl class="info"><dt>${esc(t('Compagnie'))}</dt><dd><b>${esc(d.cie || '—')}</b></dd>
+    <dt>${esc(t('N° de sinistre'))}</dt><dd>${esc(d.no || '—')}</dd>${d.police ? `<dt>${esc(t('N° de police'))}</dt><dd>${esc(d.police)}</dd>` : ''}
+    <dt>${esc(t('Syndic'))}</dt><dd>${s ? `<a href="#/docs" data-a="fsyn" data-id="${s.id}">${esc(s.nom)}</a>` : '—'}</dd>
+    <dt>${esc(t('Résidence'))}</dt><dd>${r ? `<a href="#/docs" data-a="fres" data-id="${r.id}">${esc(r.nom)}</a><div class="mut small">${esc(resAddr(r))}</div>` : '—'}</dd>
+    <dt>${esc(t('Client'))}</dt><dd>${c ? `<a href="#/ass" data-a="acli" data-id="${c.id}">${esc(c.nom)}</a> <span class="mut small">· ${esc(t(CLI_TYPES[c.type] || ''))}</span>` : '—'}</dd>
+    <dt>${esc(t('Date'))}</dt><dd>${dmy(d.date)}</dd>${d.dateSin ? `<dt>${esc(t('Date du sinistre'))}</dt><dd>${dmy(d.dateSin)}</dd>` : ''}
+    <dt>${esc(t('Pris en charge'))}</dt><dd><b>${money(d.montant)}</b></dd>${d.franchise != null ? `<dt>${esc(t('Franchise'))}</dt><dd>${money(d.franchise)}</dd>` : ''}
+    ${d.st === 'payee' && d.payeLe ? `<dt>${esc(t('Payée le'))}</dt><dd>${dmy(d.payeLe)}</dd>` : ''}
+    ${d.objet ? `<dt>${esc(t('Sinistre'))}</dt><dd>${esc(d.objet)}</dd>` : ''}${d.notes ? `<dt>${esc(t('Notes'))}</dt><dd class="pre">${esc(d.notes)}</dd>` : ''}
+    <dt>${esc(t('Fichier'))}</dt><dd class="small">${d.file ? esc(d.file.name) + ' · ' + Math.max(1, Math.round(d.file.size / 1024)) + ' Ko' : '—'}</dd></dl>
+    <div class="stbtns">${Object.entries(STATES.ass).map(([v, l]) => `<button class="chip${d.st === v ? ' on' : ''}" data-a="setst" data-id="${d.id}" data-v="${v}">${esc(t(l))}</button>`).join('')}</div>`;
+}
+// fichier joint (nouveau ou remplacé) : chiffré, gardé sur l'appareil puis envoyé ; l'ancien reste dans oldFiles (rien ne se perd)
+async function attachFile(rec, src, bytes) {
+  const b = bytes || new Uint8Array(await src.arrayBuffer());
+  if (b.length > 30 * 1024 * 1024) throw new Error(t('Fichier trop gros (30 Mo max.)'));
+  const old = rec.file;
+  rec.file = { id: await C.addFile(b), name: src.name, mime: src.type || '', size: b.length };
+  if (old) rec.oldFiles = [...(rec.oldFiles || []), old];
+  if (!bytes && kindOf(src.type, src.name) === 'pdf') rec.txt = (await pdfText(b)).text;
+}
+function assForm(d, { file, bytes, thumb, step, guessed = {}, onSave, onSkip } = {}) {
+  const isNew = !d.id;
+  const sg = (k) => guessed[k] != null && guessed[k] !== '' ? ` <span class="sugg" data-tt="Proposé d’après le document : vérifiez">✨</span>` : '';
+  const amount = (v) => v != null ? esc(String(v).replace('.', ',')) : '';
+  const s = sheet(`<h3>🛡️ ${esc(t(isNew ? 'Nouvelle prise en charge' : 'Modifier la prise en charge'))}${step ? ` <span class="mut small">· ${esc(t('fichier {0}', step))}</span>` : ''}</h3>
+    <div class="dform">${thumb ? `<div class="thumb"><img src="${thumb}" alt=""></div>` : file ? `<div class="thumb file">📄<br><small>${esc(file.name)}</small></div>` : ''}
+    <form data-f="ass"><datalist id="cies">${cieList().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+    <div class="grid2"><label>${esc(t('Compagnie d’assurance'))}${sg('cie')}<input name="cie" list="cies" value="${esc(d.cie)}" required placeholder="Foyer, La Luxembourgeoise, AXA…"></label><label>${esc(t('N° de sinistre'))}${sg('no')}<input name="no" value="${esc(d.no)}"></label></div>
+    <div class="grid3"><label>${esc(t('N° de police'))}${sg('police')}<input name="police" value="${esc(d.police)}"></label><label>${esc(t('Date'))}${sg('date')}<input name="date" type="date" value="${esc(d.date)}" required></label><label>${esc(t('Date du sinistre'))}${sg('dateSin')}<input name="dateSin" type="date" value="${esc(d.dateSin)}"></label></div>
+    <div class="grid2"><label>${esc(t('Syndic · gérance · agence'))}${sg('syn')}<span class="row"><select name="syn">${synOptions(d.syn)}</select><button type="button" class="btn g sq" data-a="qsyn">＋</button></span></label>
+    <label>${esc(t('Résidence'))}${sg('res')}<span class="row"><select name="res">${resOptions(d.syn, d.res)}</select><button type="button" class="btn g sq" data-a="qres">＋</button></span></label></div>
+    <label>${esc(t('Client'))}${sg('cli')}<span class="row"><select name="cli">${cliOptions(d.res, d.cli)}</select><button type="button" class="btn g sq" data-a="qcli" data-tt="Nouveau client">＋</button></span></label>
+    <label>${esc(t('Sinistre (nature)'))}<input name="objet" value="${esc(d.objet)}" placeholder="Dégât des eaux, bris de vitre…"></label>
+    <div class="grid3"><label>${esc(t('Pris en charge (€)'))}${sg('montant')}<input name="montant" inputmode="decimal" value="${amount(d.montant)}" placeholder="1 240,00"></label><label>${esc(t('Franchise (€)'))}${sg('franchise')}<input name="franchise" inputmode="decimal" value="${amount(d.franchise)}"></label>
+    <label>${esc(t('État'))}<select name="st">${Object.entries(STATES.ass).map(([v, l]) => `<option value="${v}"${(d.st || 'attente') === v ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}</select></label></div>
+    <label>${esc(t('Notes'))}<textarea name="notes" rows="2">${esc(d.notes)}</textarea></label>
+    ${!isNew ? `<label class="small">${esc(t('Remplacer le fichier'))}<input type="file" name="file" accept="${ACCEPT}"></label>` : ''}
+    <div class="err"></div>
+    <div class="row end">${onSkip ? `<button type="button" class="btn g" data-a="skip">${esc(t('Ignorer ce fichier'))}</button>` : `<button type="button" class="btn g" data-a="x">${esc(t('Annuler'))}</button>`}<button class="btn">${esc(t('Enregistrer'))}</button></div></form></div>`, { wide: true, onClose: () => { if (thumb) URL.revokeObjectURL(thumb); } });
+  const f = $('form', s);
+  s.addEventListener('change', (e) => {
+    if (e.target.name === 'syn') { f.res.innerHTML = resOptions(f.syn.value, f.res.value && (get('res', f.res.value) || {}).syn === f.syn.value ? f.res.value : ''); f.cli.innerHTML = cliOptions(f.res.value, f.cli.value); }
+    if (e.target.name === 'res') { if (f.res.value && !f.syn.value) { const r = get('res', f.res.value); if (r) { f.syn.innerHTML = synOptions(r.syn); f.res.innerHTML = resOptions(r.syn, r.id); } } f.cli.innerHTML = cliOptions(f.res.value, f.cli.value); }
+    if (e.target.name === 'cli' && f.cli.value && !f.res.value) { const c = get('cli', f.cli.value); if (c && c.res) { const r = get('res', c.res); f.syn.innerHTML = synOptions(r ? r.syn : ''); f.res.innerHTML = resOptions(r ? r.syn : '', c.res); } }
+  });
+  s.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'x') closeSheet();
+    if (a.dataset.a === 'skip') { closeSheet(); onSkip(); }
+    if (a.dataset.a === 'qsyn') synForm({}, (x) => { f.syn.innerHTML = synOptions(x.id); f.res.innerHTML = resOptions(x.id, ''); });
+    if (a.dataset.a === 'qres') resForm({ syn: f.syn.value }, (x) => { f.syn.innerHTML = synOptions(x.syn); f.res.innerHTML = resOptions(x.syn, x.id); f.cli.innerHTML = cliOptions(x.id, f.cli.value); });
+    if (a.dataset.a === 'qcli') cliForm({ res: f.res.value }, (x) => { f.cli.innerHTML = cliOptions(f.res.value, x.id); });
+  });
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = f.querySelector('button:not([type=button])'); btn.disabled = true;
+    try {
+      const rec = isNew ? { ...d } : get('ass', d.id);
+      Object.assign(rec, { type: 'ass', cie: f.cie.value.trim(), no: f.no.value.trim(), police: f.police.value.trim(), date: f.date.value, dateSin: f.dateSin.value, syn: f.syn.value, res: f.res.value, cli: f.cli.value, objet: f.objet.value.trim(), montant: parseAmount(f.montant.value), franchise: parseAmount(f.franchise.value), st: f.st.value, notes: f.notes.value.trim() });
+      if (rec.st === 'payee' && !rec.payeLe) rec.payeLe = today();
+      const nf = f.file && f.file.files[0];
+      if (file || nf) await attachFile(rec, file || nf, file ? bytes : null);
+      if (isNew) rec.added = new Date().toISOString();
+      put('ass', rec);
+      sheets.at(-1).onClose = null; closeSheet();
+      if (onSave) onSave(rec); else toast(t('Enregistré'));
+      if (thumb) URL.revokeObjectURL(thumb);
+    } catch (x) { $('.err', s).textContent = x.message; btn.disabled = false; }
+  };
+}
+function filterAss(f) {
+  const p = period(f), q = norm(f.q).split(/\s+/).filter(Boolean);
+  return live('ass').filter((d) => (!f.cie || norm(d.cie) === norm(f.cie)) && (!f.syn || d.syn === f.syn) && (!f.res || d.res === f.res) && (!f.cli || d.cli === f.cli) && (!f.st || d.st === f.st) && (!p || (d.date >= p[0] && d.date <= p[1])) && (!q.length || q.every((w) => hay(d).includes(w))))
+    .sort((a, b) => ((b.date || '') + (b.added || '')).localeCompare((a.date || '') + (a.added || '')));
+}
+function assTotals(list) {
+  const sum = (l, k = 'montant') => l.reduce((n, d) => n + (d[k] || 0), 0);
+  return { n: list.length, pris: sum(list.filter((d) => d.st !== 'refusee')), franchise: sum(list.filter((d) => d.st !== 'refusee'), 'franchise'), payee: sum(list.filter((d) => d.st === 'payee')), attente: sum(list.filter((d) => d.st === 'attente' || d.st === 'acceptee')) };
+}
+const assTotRows = (tot) => [[t('Total pris en charge'), tot.pris], [t('dont payé'), tot.payee], [t('dont à recevoir'), tot.attente], [t('Franchises'), tot.franchise]];
+function assTitle(f) {
+  return [t('Prises en charge'), f.cie, synName(f.syn), resName(f.res), cliName(f.cli), perLabel(f), f.st ? t(STATES.ass[f.st]) : ''].filter(Boolean).join(' · ');
+}
+const assFname = (f, ext) => ('LGR-' + assTitle(f)).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(0, 90) + '.' + ext;
+function assFilterBar(f) {
+  const years = [...new Set([new Date().getFullYear(), ...live('ass').map((d) => +String(d.date).slice(0, 4)).filter(Boolean)])].sort((a, b) => b - a);
+  const opt = (name, items, all) => `<select class="chip sel" data-f="a" name="${name}"><option value="">${esc(all)}</option>${items.map(([v, l]) => `<option value="${esc(v)}"${f[name] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<div class="chips">${opt('st', Object.entries(STATES.ass).map(([v, l]) => [v, '● ' + t(l)]), '● ' + t('Tous les états'))}
+    ${opt('cie', [...new Set(live('ass').map((d) => d.cie).filter(Boolean))].sort().map((c) => [c, c]), '🛡️ ' + t('Toutes les compagnies'))}
+    <select class="chip sel" data-f="a" name="per">${[['all', 'Toutes les dates'], ['m0', 'Ce mois-ci'], ['m1', 'Le mois dernier'], ['q1', 'T1'], ['q2', 'T2'], ['q3', 'T3'], ['q4', 'T4'], ['s1', '1er semestre'], ['s2', '2e semestre'], ['y', 'Année'], ['custom', 'Du… au…']].map(([v, l]) => `<option value="${v}"${f.per === v ? ' selected' : ''}>📅 ${esc(t(l))}</option>`).join('')}</select>
+    ${/^(q|s|y)/.test(f.per) ? `<select class="chip sel" data-f="a" name="y">${years.map((y) => `<option${+f.y === y ? ' selected' : ''}>${y}</option>`).join('')}</select>` : ''}
+    ${f.per === 'custom' ? `<input class="chip sel" type="date" data-f="a" name="from" value="${esc(f.from)}"><input class="chip sel" type="date" data-f="a" name="to" value="${esc(f.to)}">` : ''}
+    ${opt('syn', live('syn').sort((a, b) => a.nom.localeCompare(b.nom)).map((x) => [x.id, x.nom]), '🏢 ' + t('Tous les syndics'))}
+    ${opt('res', live('res').filter((r) => !f.syn || r.syn === f.syn).sort((a, b) => a.nom.localeCompare(b.nom)).map((x) => [x.id, x.nom]), '🏠 ' + t('Toutes les résidences'))}
+    ${opt('cli', live('cli').sort((a, b) => a.nom.localeCompare(b.nom)).map((x) => [x.id, x.nom]), '👤 ' + t('Tous les clients'))}
+    ${f.per !== 'all' || f.syn || f.res || f.cli || f.cie || f.st ? `<button class="chip clr" data-a="aclear">✕ ${esc(t('Effacer les filtres'))}</button>` : ''}</div>`;
+}
+function viewAss(main) {
+  const list = filterAss(AF), tot = assTotals(list);
+  main.innerHTML = `<div class="mhead"><h2>🛡️ ${esc(t('Assurances'))}</h2><span class="mut small">${esc(perLabel(AF))}</span><a class="btn g" href="#/clients">👤 ${esc(t('Clients'))}</a></div>
+  <p class="mut small" style="margin:0 0 10px">${esc(t('Les prises en charge des assurances (PDF), liées au syndic, à la résidence, au client et au dossier d’intervention.'))}</p>
+  <div class="search"><span>🔍</span><input id="aq" type="search" placeholder="Rechercher : compagnie, n° de sinistre, client, résidence…" value="${esc(AF.q)}" autocomplete="off"></div>
+  ${assFilterBar(AF)}
+  ${!live('ass').length ? `<div class="welcome"><h3>${esc(t('Pour commencer'))}</h3><ol><li><button class="lnk" data-a="newcli">👤 ${esc(t('Ajoutez vos clients (propriétaires, locataires, copropriétés)'))}</button></li><li><button class="lnk" data-a="addass">🛡️ ${esc(t('Ajoutez les prises en charge reçues des assurances (PDF)'))}</button></li><li class="mut small">🔗 ${esc(t('Puis reliez-les au devis, au rapport et à la facture : Dev. → Rap. → Fac. → Ass.'))}</li></ol></div>`
+  : list.length ? `<table class="docs"><thead><tr><th>${esc(t('Compagnie'))}</th><th>${esc(t('N° de sinistre'))}</th><th>${esc(t('Résidence · client'))}</th><th>${esc(t('Date'))}</th><th class="r">${esc(t('Pris en charge'))}</th><th>${esc(t('État'))}</th></tr></thead><tbody>
+    ${list.slice(0, LIMIT).map((d) => `<tr class="${d.id === SEL ? 'sel' : ''}" data-a="open" data-id="${d.id}"><td><span class="tag t-ass">${esc(d.cie || t('Ass.'))}</span></td><td><b>${esc(d.no || '—')}</b>${d.dos ? ' <span class="mut">🔗</span>' : ''}</td><td>${esc(resName(d.res) || '—')}<div class="mut small">${esc([cliName(d.cli), synName(d.syn)].filter(Boolean).join(' · '))}${d.objet ? ' · ' + esc(d.objet) : ''}</div></td><td>${dmy(d.date)}</td><td class="r">${money(d.montant)}</td><td>${stTag(d)}</td></tr>`).join('')}
+    </tbody></table>` : `<div class="empty">${esc(t('Aucune prise en charge ne correspond.'))}</div>`}
+  <div class="bar"><span class="small">${esc(t('{0} prise(s) en charge', tot.n))}<br>${esc(t('pris en charge {0} · à recevoir {1}', money(tot.pris), money(tot.attente)))}</span>
+  <span class="row wrap"><button class="btn g" data-a="axls">⬇️ Excel</button><button class="btn g" data-a="apdf">⬇️ PDF</button><button class="btn g" data-a="aprint">🖨️ ${esc(t('Imprimer'))}</button><button class="btn g" data-a="ashare">📤 ${esc(t('Envoyer'))}</button><button class="btn" data-a="addass">＋ ${esc(t('Prise en charge'))}</button></span></div>`;
+}
+function assXlsx(f) {
+  const list = filterAss({ ...f, q: '' }), O = { dev: 0, rap: 1, fac: 2, ass: 3 };
+  const head = [t('Compagnie'), t('N° de sinistre'), t('N° de police'), t('Date'), t('Date du sinistre'), t('Syndic'), t('Résidence'), t('Adresse'), t('Client'), t('Sinistre'), t('Pris en charge (€)'), t('Franchise (€)'), t('État'), t('Payée le'), t('Dossier'), t('Fichier')];
+  const rows = list.map((d) => [d.cie || '', d.no || '', d.police || '', dmy(d.date), d.dateSin ? dmy(d.dateSin) : '', synName(d.syn), resName(d.res), resAddr(get('res', d.res)), cliName(d.cli), d.objet || '', d.montant ?? '', d.franchise ?? '', t(stLabel(d)), d.payeLe ? dmy(d.payeLe) : '',
+    d.dos ? [...live('doc'), ...live('ass')].filter((x) => x.dos === d.dos).sort((a, b) => O[a.type] - O[b.type]).map((x) => TYPES[x.type] + ' ' + (x.no || '')).join(' → ') : '', fileName(d)]);
+  rows.push([]); assTotRows(assTotals(list)).forEach(([l, v]) => rows.push(['', '', '', '', '', '', '', '', '', l, v]));
+  return xlsxBlob(head, rows, t('Prises en charge'));
+}
+async function assPdf(f) {
+  const list = filterAss({ ...f, q: '' });
+  return tablePdf(assTitle(f), [[t('Compagnie'), 72], [t('N° de sinistre'), 72], [t('Date'), 56], [t('Résidence'), 92], [t('Client'), 82], [t('Pris en charge'), 70, true], [t('État'), 71]],
+    list.map((d) => [d.cie, d.no, dmy(d.date), resName(d.res), cliName(d.cli), money(d.montant), t(stLabel(d))]), assTotRows(assTotals(list)));
+}
+function assPrintHtml(f) {
+  const list = filterAss({ ...f, q: '' }), s = S.db.soc || {};
+  return `<div class="rhead"><div class="rsoc">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : ''}<div><b>${esc(s.nom || '')}</b><div class="small">${esc([s.adresse, s.email, s.tel].filter(Boolean).join(' · '))}</div></div></div><div class="rtitle"><div class="small mut">${esc(t('Récapitulatif'))} · ${dmy(today())}</div><b>${esc(assTitle(f))}</b></div></div>
+  <table class="docs"><thead><tr><th>${esc(t('Compagnie'))}</th><th>${esc(t('N° de sinistre'))}</th><th>${esc(t('Date'))}</th><th>${esc(t('Résidence'))}</th><th>${esc(t('Client'))}</th><th class="r">${esc(t('Pris en charge'))}</th><th>${esc(t('État'))}</th></tr></thead><tbody>
+  ${list.map((d) => `<tr><td>${esc(d.cie)}</td><td><b>${esc(d.no)}</b></td><td>${dmy(d.date)}</td><td>${esc(resName(d.res))}</td><td>${esc(cliName(d.cli))}</td><td class="r">${money(d.montant)}</td><td>${esc(t(stLabel(d)))}</td></tr>`).join('')}</tbody>
+  <tfoot>${assTotRows(assTotals(list)).map(([l, v]) => `<tr><td colspan="5"><b>${esc(l)}</b></td><td class="r"><b>${money(v)}</b></td><td></td></tr>`).join('')}</tfoot></table>`;
+}
+// ── 👤 Clients (propriétaires, locataires, copropriétés…) ──
+function cliForm(x, done) {
+  const isNew = !x.id, ty = x.type || 'proprietaire';
+  const s = sheet(`<h3>👤 ${esc(t(isNew ? 'Nouveau client' : 'Modifier le client'))}</h3><form data-f="cli">
+    <div class="typepick">${Object.entries(CLI_TYPES).map(([k, l]) => `<label class="chip${ty === k ? ' on' : ''}"><input type="radio" name="type" value="${k}"${ty === k ? ' checked' : ''} hidden>${esc(t(l))}</label>`).join('')}</div>
+    <label>${esc(t('Nom'))}<input name="nom" value="${esc(x.nom)}" required></label>
+    <label>${esc(t('Résidence'))}<select name="res">${resOptions('', x.res)}</select></label>
+    <div class="grid2"><label>${esc(t('Téléphone'))}<input name="tel" type="tel" value="${esc(x.tel)}"></label><label>${esc(t('E-mail'))}<input name="email" type="email" value="${esc(x.email)}"></label></div>
+    <label>${esc(t('Notes'))}<textarea name="notes" rows="2">${esc(x.notes)}</textarea></label>
+    <div class="row end"><button type="button" class="btn g" data-a="x">${esc(t('Annuler'))}</button><button class="btn">${esc(t('Enregistrer'))}</button></div></form>`);
+  s.addEventListener('change', (e) => { if (e.target.name === 'type') $$('.typepick .chip', s).forEach((c) => c.classList.toggle('on', c.querySelector('input').checked)); });
+  s.onclick = (e) => { if (e.target.closest('[data-a=x]')) closeSheet(); };
+  $('form', s).onsubmit = (e) => {
+    e.preventDefault(); const f = e.target;
+    const rec = isNew ? {} : get('cli', x.id);
+    Object.assign(rec, { type: f.type.value, nom: f.nom.value.trim(), res: f.res.value, tel: f.tel.value.trim(), email: f.email.value.trim(), notes: f.notes.value.trim() });
+    put('cli', rec); closeSheet(); if (done) done(rec); else render();
+  };
+}
+function viewClients(main) {
+  const ass = live('ass');
+  const list = live('cli').sort((a, b) => a.nom.localeCompare(b.nom));
+  main.innerHTML = `<div class="mhead"><a class="btn g" href="#/ass">‹ 🛡️ ${esc(t('Assurances'))}</a><h2>👤 ${esc(t('Clients'))}</h2><button class="btn" data-a="newcli">＋ ${esc(t('Ajouter'))}</button></div>
+  ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button></div>
+    <div class="mut small">${esc([resName(c.res), c.tel, c.email].filter(Boolean).join(' · '))}</div>
+    <div class="kpis"><span><b>${l.length}</b> ${esc(t('prise(s) en charge'))}</span><span><b>${money(tot.pris)}</b> ${esc(t('pris en charge'))}</span></div>
+    <div class="row"><button class="btn g sm" data-a="acli" data-id="${c.id}">🛡️ ${esc(t('Prises en charge'))}</button>${c.email ? `<a class="btn g sm" href="mailto:${esc(c.email)}">✉️</a>` : ''}${c.tel ? `<a class="btn g sm" href="tel:${esc(c.tel)}">📞</a>` : ''}</div></div>`; }).join('')}</div>`
+  : `<div class="empty">${esc(t('Aucun client pour l’instant.'))}<br><br><button class="btn" data-a="newcli">＋ ${esc(t('Ajouter un client'))}</button></div>`}`;
 }
 
 // ── Récapitulatifs ──
 let R = ls.get('lgrRecap', null) || { type: 'fac', per: 'q' + (Math.floor(new Date().getMonth() / 3) + 1), y: new Date().getFullYear(), syn: '', res: '', st: '', from: '', to: '' };
 function viewRecap(main) {
   const list = filterDocs({ ...R, q: '' }), tot = totals(list);
-  main.innerHTML = `<div class="mhead"><h2>${esc(t('Récapitulatifs'))}</h2></div><p class="mut">${esc(t('Pour les secrétaires des syndics : choisissez le syndic et la période, puis envoyez le récapitulatif en Excel ou en PDF.'))}</p>
+  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/recap-320.webp" alt=""><h2>${esc(t('Récapitulatifs'))}</h2></div><p class="mut">${esc(t('Pour les secrétaires des syndics : choisissez le syndic et la période, puis envoyez le récapitulatif en Excel ou en PDF.'))}</p>
   ${filterBar(R, { prefix: 'r' })}
   <div class="recapbox"><div class="rhead">${recapHeadHtml(R)}</div>
   ${list.length ? `<table class="docs rec"><thead><tr><th>${esc(t('Type'))}</th><th>${esc(t('N°'))}</th><th>${esc(t('Date'))}</th><th>${esc(t('Résidence'))}</th><th>${esc(t('Objet'))}</th><th class="r">${esc(t('Montant'))}</th><th>${esc(t('État'))}</th></tr></thead><tbody>
@@ -611,12 +811,12 @@ async function logoJpeg() {
   return { bytes: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height };
 }
 const clean = (s) => String(s ?? '').replace(/[\u{1F000}-\u{1FFFF}☀-➿️]/gu, '').trim();
-async function recapPdf(f) {
-  const list = filterDocs({ ...f, q: '' }), tot = totals(list), s = S.db.soc || {};
-  const P = makePdf(), M = 40, W = P.W, logo = await logoJpeg();
-  const ink = [0.106, 0.18, 0.294];
-  const cols = [[M, t('Type'), 50], [M + 50, t('N°'), 80], [M + 130, t('Date'), 58], [M + 188, t('Résidence'), 110], [M + 298, t('Objet'), 92], [W - M - 62, t('Montant'), 0, 'right'], [W - M - 58, t('État'), 58]];
-  const fit = (str, w, size = 8.5) => { let x = clean(str); while (x && textWidth(x, size) > w - 4) x = x.slice(0, -1); return x.length < clean(str).length ? x.slice(0, -1) + '…' : x; };
+// tableau A4 : en-tête de la société (logo), titre, colonnes [libellé, largeur, à droite ?], lignes, totaux, « Page x / N »
+async function tablePdf(title, cols, rows, tots) {
+  const s = S.db.soc || {}, P = makePdf(), M = 40, W = P.W, logo = await logoJpeg(), ink = [0.106, 0.18, 0.294];
+  let x = M; const C2 = cols.map(([l, w, right]) => { const c = { l, w, right, x }; x += w; return c; });
+  const fit = (str, w, size = 8.5) => { let v = clean(str); while (v && textWidth(v, size) > w - 4) v = v.slice(0, -1); return v.length < clean(str).length ? v.slice(0, -1) + '…' : v; };
+  const num = (v) => clean(v).replace(/[\u00a0\u202f]/g, ' ');
   let y;
   const header = (first) => {
     y = M;
@@ -624,29 +824,34 @@ async function recapPdf(f) {
       let x0 = M;
       if (logo) { const h = 46, w = Math.min(120, logo.w * h / logo.h); P.image(M, y, w, h, logo.bytes, logo.w, logo.h); x0 = M + w + 12; }
       P.text(x0, y + 12, clean(s.nom || ''), { size: 12, bold: true, color: ink });
-      P.text(x0, y + 26, clean([s.adresse].filter(Boolean).join('')), { size: 8.5 });
+      P.text(x0, y + 26, clean(s.adresse || ''), { size: 8.5 });
       P.text(x0, y + 37, clean([s.email, s.tel, s.tva].filter(Boolean).join(' · ')), { size: 8.5 });
       P.text(W - M, y + 12, clean(t('Récapitulatif')), { size: 9, align: 'right', color: [0.4, 0.4, 0.4] });
       P.text(W - M, y + 26, dmy(today()), { size: 9, align: 'right', color: [0.4, 0.4, 0.4] });
       y += 62; P.line(M, y, W - M, y, { w: 1.4, color: ink }); y += 20;
-      P.wrap(M, y, clean(recapTitle(f)), W - 2 * M, { size: 13, bold: true, color: ink }); y += 26;
+      y += P.wrap(M, y, clean(title), W - 2 * M, { size: 13, bold: true, color: ink }) + 8;
     }
     P.rect(M, y - 11, W - 2 * M, 16, { fill: [0.95, 0.94, 0.92] });
-    cols.forEach(([x, l, , al]) => P.text(al === 'right' ? W - M - 66 : x + 2, y, clean(l), { size: 8, bold: true, align: al === 'right' ? 'right' : 'left' }));
+    C2.forEach((c) => P.text(c.right ? c.x + c.w - 4 : c.x + 2, y, clean(c.l), { size: 8, bold: true, align: c.right ? 'right' : 'left' }));
     y += 16;
   };
   header(true);
-  for (const d of list) {
+  for (const row of rows) {
     if (y > P.H - 70) { P.page(); header(false); }
-    const v = [t(TYPES[d.type]), d.no, dmy(d.date), resName(d.res), d.objet, money(d.montant), t(stLabel(d))];
-    cols.forEach(([x, , w, al], i) => { if (al === 'right') P.text(W - M - 66, y, clean(v[i]).replace(/[  ]/g, ' '), { size: 8.5, align: 'right' }); else P.text(x + 2, y, fit(v[i], w), { size: 8.5, bold: i === 1 }); });
+    C2.forEach((c, i) => { if (c.right) P.text(c.x + c.w - 4, y, num(row[i]), { size: 8.5, align: 'right' }); else P.text(c.x + 2, y, fit(row[i], c.w), { size: 8.5, bold: i === 1 }); });
     y += 5; P.line(M, y, W - M, y, { w: 0.3 }); y += 11;
   }
   y += 6;
-  for (const [l, v] of recapTotals(f, tot)) { if (y > P.H - 50) { P.page(); y = M; } P.text(W - M - 160, y, clean(l), { size: 9, bold: true, align: 'right' }); P.text(W - M - 66, y, money(v).replace(/[  ]/g, ' '), { size: 9, bold: true, align: 'right' }); y += 14; }
+  const money0 = C2.find((c) => c.right) || C2[C2.length - 1];
+  for (const [l, v] of tots) { if (y > P.H - 50) { P.page(); y = M; } P.text(money0.x - 10, y, clean(l), { size: 9, bold: true, align: 'right' }); P.text(money0.x + money0.w - 4, y, num(money(v)), { size: 9, bold: true, align: 'right' }); y += 14; }
   const n = P.count();
   for (let i = 0; i < n; i++) { P.onPage(i); P.text(M, P.H - 24, clean(`LGR · ${s.nom || 'Lux Gestion Résidences'}`), { size: 7.5, color: [0.5, 0.5, 0.5] }); P.text(W - M, P.H - 24, `${t('Page')} ${i + 1} / ${n}`, { size: 7.5, align: 'right', color: [0.5, 0.5, 0.5] }); }
   return new Blob([P.bytes()], { type: 'application/pdf' });
+}
+async function recapPdf(f) {
+  const list = filterDocs({ ...f, q: '' });
+  return tablePdf(recapTitle(f), [[t('Type'), 50], [t('N°'), 80], [t('Date'), 58], [t('Résidence'), 110], [t('Objet'), 92], [t('Montant'), 66, true], [t('État'), 58]],
+    list.map((d) => [t(TYPES[d.type]), d.no, dmy(d.date), resName(d.res), d.objet, money(d.montant), t(stLabel(d))]), recapTotals(f, totals(list)));
 }
 function recapPrintHtml(f) {
   const list = filterDocs({ ...f, q: '' }), tot = totals(list);
@@ -725,7 +930,7 @@ function viewReglages(main) {
     <p class="mut small" id="pend"></p></div>
   <div class="card"><h4>🔐 ${esc(t('Sécurité'))}</h4><div class="col"><button class="btn g" data-a="lock">🔒 ${esc(t('Verrouiller maintenant'))}</button><button class="btn g" data-a="chpass">🔑 ${esc(t('Changer la clé d’accès'))}</button><button class="btn g" data-a="newrec">🧩 ${esc(t('Nouvelle clé de secours'))}</button></div></div>
   <div class="card"><h4>📦 ${esc(t('Sauvegarde chiffrée'))}</h4><p class="mut small">${esc(t('Un fichier .lgr illisible sans votre clé. À garder sur une clé USB ou un disque.'))}</p><div class="col"><button class="btn g" data-a="bk1">📦 ${esc(t('Fiches seulement (léger)'))}</button><button class="btn g" data-a="bk2">📦 ${esc(t('Tout, avec les fichiers'))}</button><label class="btn g">📥 ${esc(t('Importer une sauvegarde'))}<input type="file" accept=".lgr" hidden id="imp"></label></div></div>
-  <div class="card"><h4>🗑️ ${esc(t('Corbeille'))}</h4><p class="mut small">${esc(t('{0} élément(s) supprimé(s), à restaurer si besoin.', ['doc', 'syn', 'res'].reduce((n, c) => n + Object.values(S.db[c]).filter((r) => r.del).length, 0)))}</p><a class="btn g" href="#/corbeille">🗑️ ${esc(t('Ouvrir la corbeille'))}</a></div>
+  <div class="card"><h4>🗑️ ${esc(t('Corbeille'))}</h4><p class="mut small">${esc(t('{0} élément(s) supprimé(s), à restaurer si besoin.', ['doc', 'ass', 'syn', 'res', 'cli'].reduce((n, c) => n + Object.values(S.db[c]).filter((r) => r.del).length, 0)))}</p><a class="btn g" href="#/corbeille">🗑️ ${esc(t('Ouvrir la corbeille'))}</a></div>
   <div class="card"><h4>📲 ${esc(t('Installer l’app'))}</h4><p class="small">${esc(t('iMac (Safari) : menu Fichier → « Ajouter au Dock ». iPhone / iPad : bouton Partager → « Sur l’écran d’accueil ».'))}</p></div>
   <div class="card"><h4>ℹ️ ${esc(t('À propos'))}</h4><p class="small">LGR · Lux Gestion Résidences — ${esc(t('Résidences & Syndics'))} · v${VERSION}</p><p class="mut small">${esc(t('Données chiffrées sur l’appareil (AES-256) avant tout envoi : le serveur ne peut pas les lire.'))}</p></div></div>`;
   C.pendingCount().then((n) => { const el = $('#pend'); if (el && n) el.textContent = t('{0} fichier(s) en attente d’envoi', n); });
@@ -733,10 +938,10 @@ function viewReglages(main) {
 }
 function viewTrash(main) {
   const rows = [];
-  for (const [c, l] of [['doc', '📄'], ['syn', '🏢'], ['res', '🏠']]) Object.values(S.db[c]).filter((r) => r.del).forEach((r) => rows.push({ c, l, r }));
+  for (const [c, l] of [['doc', '📄'], ['ass', '🛡️'], ['syn', '🏢'], ['res', '🏠'], ['cli', '👤']]) Object.values(S.db[c]).filter((r) => r.del).forEach((r) => rows.push({ c, l, r }));
   rows.sort((a, b) => b.r.del - a.r.del);
   main.innerHTML = `<div class="mhead"><a class="btn g" href="#/reglages">‹ ${esc(t('Réglages'))}</a><h2>🗑️ ${esc(t('Corbeille'))}</h2></div><p class="mut">${esc(t('Rien n’est effacé pour de bon : restaurez ce que vous voulez.'))}</p>
-  ${rows.length ? `<div class="cards">${rows.map(({ c, l, r }) => `<div class="card row between"><span>${l} <b>${esc(c === 'doc' ? docTitle(r) : r.nom)}</b> <span class="mut small">· ${esc(t('supprimé le {0}', new Date(r.del).toLocaleDateString(LOC[LANG])))}</span></span><button class="btn g sm" data-a="restore" data-c="${c}" data-id="${r.id}">↩️ ${esc(t('Restaurer'))}</button></div>`).join('')}</div>` : `<div class="empty">${esc(t('La corbeille est vide.'))}</div>`}`;
+  ${rows.length ? `<div class="cards">${rows.map(({ c, l, r }) => `<div class="card row between"><span>${l} <b>${esc(c === 'doc' || c === 'ass' ? docTitle(r) : r.nom)}</b> <span class="mut small">· ${esc(t('supprimé le {0}', new Date(r.del).toLocaleDateString(LOC[LANG])))}</span></span><button class="btn g sm" data-a="restore" data-c="${c}" data-id="${r.id}">↩️ ${esc(t('Restaurer'))}</button></div>`).join('')}</div>` : `<div class="empty">${esc(t('La corbeille est vide.'))}</div>`}`;
 }
 function passForm(title, fields, onOk) {
   const s = sheet(`<h3>${esc(t(title))}</h3><form>${fields.map(([n, l, ty]) => `<label>${esc(t(l))}<input name="${n}" type="${ty || 'password'}" required></label>`).join('')}<div class="err"></div><div class="row end"><button type="button" class="btn g" data-a="x">${esc(t('Annuler'))}</button><button class="btn">OK</button></div></form>`);
@@ -756,8 +961,8 @@ async function onClick(e) {
   const k = a.dataset.a, id = a.dataset.id;
   const saveF = () => ls.set('lgrFilters', { ...F, q: '' }), saveR = () => ls.set('lgrRecap', R);
   switch (k) {
-    case 'open': SEL = id; if (innerWidth >= 1100) { $$('tr.sel').forEach((r) => r.classList.remove('sel')); a.classList.add('sel'); preview($('#prev'), id); } else location.hash = '#/doc/' + id; break;
-    case 'go': if (innerWidth >= 1100 && route()[0] === 'docs') { SEL = id; render(); } else location.hash = '#/doc/' + id; break;
+    case 'open': SEL = id; if (innerWidth >= 1100 && (route()[0] === 'docs' || route()[0] === 'ass')) { $$('tr.sel').forEach((r) => r.classList.remove('sel')); a.classList.add('sel'); preview($('#prev'), id); } else location.hash = '#/doc/' + id; break;
+    case 'go': if (innerWidth >= 1100 && route()[0] === (colOf(getAny(id)) === 'ass' ? 'ass' : 'docs')) { SEL = id; render(); } else location.hash = '#/doc/' + id; break;
     case 'back': history.length > 1 ? history.back() : (location.hash = '#/docs'); break;
     case 'add': addDocs(); break;
     case 'adddoc': F.res = a.dataset.res; F.syn = (get('res', F.res) || {}).syn || ''; saveF(); addDocs(); break;
@@ -781,14 +986,23 @@ async function onClick(e) {
     case 'newres': resForm({ syn: a.dataset.syn || F.syn || '' }); break;
     case 'editres': resForm(get('res', id)); break;
     case 'soc': socForm(); break;
-    case 'edit': docForm({ ...get('doc', id) }); break;
-    case 'link': linkForm(get('doc', id)); break;
-    case 'setst': { const d = get('doc', id); d.st = a.dataset.v; if (d.type === 'fac') d.payeLe = d.st === 'payee' ? (d.payeLe || today()) : ''; put('doc', d); break; }
-    case 'del': if (await ask('Mettre ce document à la corbeille ? (vous pourrez le restaurer)', { ok: 'Mettre à la corbeille', danger: true })) { trash('doc', id); SEL = ''; if (route()[0] === 'doc') location.hash = '#/docs'; toast(t('Dans la corbeille')); } break;
+    case 'addass': addDocs(null, 'ass'); break;
+    case 'newcli': cliForm({ res: a.dataset.res || '' }); break;
+    case 'editcli': cliForm(get('cli', id)); break;
+    case 'acli': e.preventDefault(); AF = { ...AF, cli: id }; saveA(); location.hash = '#/ass'; render(); break;
+    case 'aclear': AF = { ...AF, per: 'all', y: new Date().getFullYear(), syn: '', res: '', cli: '', cie: '', st: '' }; saveA(); render(); break;
+    case 'axls': download(assXlsx(AF), assFname(AF, 'xlsx')); break;
+    case 'apdf': download(await assPdf(AF), assFname(AF, 'pdf')); break;
+    case 'aprint': printHtml(assPrintHtml(AF)); break;
+    case 'ashare': share([[await assPdf(AF), assFname(AF, 'pdf')], [assXlsx(AF), assFname(AF, 'xlsx')]], assTitle(AF)); break;
+    case 'edit': { const d = getAny(id); if (d.type === 'ass') assForm({ ...d }); else docForm({ ...d }); break; }
+    case 'link': linkForm(getAny(id)); break;
+    case 'setst': { const d = getAny(id); d.st = a.dataset.v; if (d.type === 'fac' || d.type === 'ass') d.payeLe = d.st === 'payee' ? (d.payeLe || today()) : ''; put(colOf(d), d); break; }
+    case 'del': if (await ask('Mettre ce document à la corbeille ? (vous pourrez le restaurer)', { ok: 'Mettre à la corbeille', danger: true })) { trash(colOf(getAny(id)), id); SEL = ''; if (route()[0] === 'doc') location.hash = '#/docs'; toast(t('Dans la corbeille')); } break;
     case 'restore': restore(a.dataset.c, id); toast(t('Restauré')); break;
-    case 'dprint': printDoc(get('doc', id)).catch(() => toast(t('Fichier indisponible pour l’instant (hors ligne ?).'))); break;
-    case 'ddl': { const d = get('doc', id); try { download(await docBlob(d), fileName(d)); } catch { toast(t('Fichier indisponible pour l’instant (hors ligne ?).')); } break; }
-    case 'dshare': { const d = get('doc', id); if (!d.file) return toast(t('Pas de fichier joint')); try { share([[await docBlob(d), fileName(d)]], `${t(TYPE_LONG[d.type])} ${d.no} · ${resName(d.res)} · ${money(d.montant)}`); } catch { toast(t('Fichier indisponible pour l’instant (hors ligne ?).')); } break; }
+    case 'dprint': printDoc(getAny(id)).catch(() => toast(t('Fichier indisponible pour l’instant (hors ligne ?).'))); break;
+    case 'ddl': { const d = getAny(id); try { download(await docBlob(d), fileName(d)); } catch { toast(t('Fichier indisponible pour l’instant (hors ligne ?).')); } break; }
+    case 'dshare': { const d = getAny(id); if (!d.file) return toast(t('Pas de fichier joint')); try { share([[await docBlob(d), fileName(d)]], `${t(TYPE_LONG[d.type])} ${d.no} · ${resName(d.res)} · ${money(d.montant)}`); } catch { toast(t('Fichier indisponible pour l’instant (hors ligne ?).')); } break; }
     case 'syncnow': toast(t('Synchronisation…')); await C.sync(); toast(S.err ? t('Synchronisation en attente') : t('Synchronisé')); render(); break;
     case 'relogin': await C.forgetMeta(); lockScreen('have'); break;
     case 'lock': await C.lock(); location.hash = ''; lockScreen('unlock'); break;
@@ -801,8 +1015,10 @@ async function onClick(e) {
 function onInput(e) {
   const el = e.target;
   if (el.id === 'q') { F.q = el.value; LIMIT = 200; clearTimeout(onInput.t); onInput.t = setTimeout(() => { const pos = el.selectionStart; render(); const q = $('#q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch { /* */ } } }, 180); return; }
+  if (el.id === 'aq') { AF.q = el.value; clearTimeout(onInput.t); onInput.t = setTimeout(() => { const pos = el.selectionStart; render(); const q = $('#aq'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch { /* */ } } }, 180); return; }
   if (el.id === 'rq') { F.rq = el.value; clearTimeout(onInput.t); onInput.t = setTimeout(() => { render(); const q = $('#rq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 180); return; }
   if (e.type !== 'change' || !el.dataset.f) return;
+  if (el.dataset.f === 'a') { AF[el.name] = el.name === 'y' ? +el.value : el.value; if (el.name === 'syn' && AF.res && (get('res', AF.res) || {}).syn !== AF.syn) AF.res = ''; if (el.name === 'res' && AF.res) AF.syn = (get('res', AF.res) || {}).syn || AF.syn; saveA(); render(); return; }
   const o = el.dataset.f === 'r' ? R : F;
   o[el.name] = el.name === 'y' ? +el.value : el.value;
   if (el.name === 'syn' && o.res && (get('res', o.res) || {}).syn !== o.syn) o.res = '';
@@ -810,7 +1026,7 @@ function onInput(e) {
   ls.set(el.dataset.f === 'r' ? 'lgrRecap' : 'lgrFilters', el.dataset.f === 'r' ? R : { ...F, q: '' });
   render();
 }
-addEventListener('resize', () => { clearTimeout(onInput.r); onInput.r = setTimeout(() => { if (!document.body.classList.contains('locked') && !document.querySelector('.sheetbg') && route()[0] === 'docs') render(); }, 250); });
+addEventListener('resize', () => { clearTimeout(onInput.r); onInput.r = setTimeout(() => { if (!document.body.classList.contains('locked') && !document.querySelector('.sheetbg') && (route()[0] === 'docs' || route()[0] === 'ass')) render(); }, 250); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 boot();
