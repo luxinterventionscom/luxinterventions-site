@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -174,7 +174,7 @@ function render() {
   const main = $('#main');
   if (r === 'doc' && id) { SEL = id; main.innerHTML = ''; viewDoc(main, id); $('#prev').innerHTML = ''; return; }
   VIEW = ls.get('lgrView', 'list'); TS = ls.get('lgrTile', 260);
-  const V = { ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
+  const V = { import: viewImport, ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
   V(main);
   translate(main);
   if ($('[data-th]', main)) loadThumbs(main);
@@ -185,12 +185,12 @@ function render() {
 function side() {
   const s = S.db.soc || {}, el = $('.side'); if (!el) return;
   const r = route()[0];
-  const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') || (k === 'ass' && r === 'clients') ? ' on' : ''}" href="#/${k}">`;
+  const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') ? ' on' : ''}" href="#/${k}">`;
   const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom));
   const cnt = {}; live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
     <div class="brand">LGR<small>Lux Gestion Résidences</small></div>
-    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>
+    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>
     <div class="sec">${esc(t('Mes syndics'))}</div><div class="synlist">${syns.map((x) => `<a class="nav sm${F.syn === x.id && r === 'docs' ? ' on' : ''}" href="#/docs" data-a="fsyn" data-id="${x.id}">${esc(x.nom)} <span class="mut">· ${cnt[x.id] || 0}</span></a>`).join('') || `<div class="mut small pad">${esc(t('Aucun pour l’instant'))}</div>`}</div>
     <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
 }
@@ -513,7 +513,7 @@ function docForm(d, { file, bytes, thumb, step, guessed = {}, onSave, onSkip } =
     <div class="grid2"><label>${esc(t('N°'))}${sg('no')}<input name="no" value="${esc(d.no)}" placeholder="F-2026-118" required></label><label>${esc(t('Date'))}${sg('date')}<input name="date" type="date" value="${esc(d.date)}" required></label></div>
     <div class="grid2"><label>${esc(t('Syndic · gérance · agence'))}${sg('syn')}<span class="row"><select name="syn">${synOptions(d.syn)}</select><button type="button" class="btn g sq" data-a="qsyn" data-tt="Nouveau syndic">＋</button></span></label>
     <label>${esc(t('Résidence'))}${sg('res')}<span class="row"><select name="res">${resOptions(d.syn, d.res)}</select><button type="button" class="btn g sq" data-a="qres" data-tt="Nouvelle résidence">＋</button></span></label></div>
-    <label>${esc(t('Client'))}${sg('cli')}<span class="row"><select name="cli">${cliOptions(d.res, d.cli)}</select><button type="button" class="btn g sq" data-a="qcli" data-tt="Nouveau client">＋</button></span></label>
+    <label>${esc(t('Client'))}${sg('cli')}<span class="row"><select name="cli">${cliOptions(d.res, d.cli)}</select><button type="button" class="btn g sq" data-a="qcli" data-tt="Nouveau client">＋</button></span></label>${(() => { const cand = !d.cli && d.txt ? namesIn(d.txt).find((x) => !live('cli').some((c) => norm(c.nom) === norm(x.nom))) : null; return cand ? `<button type="button" class="lnk small newcli" data-a="qcliname" data-n="${esc(cand.nom)}" data-ty="${esc(cand.type || '')}">＋ ${esc(t('Créer le client « {0} »', cand.nom))}</button>` : ''; })()}
     <label>${esc(t('Objet / désignation'))}<input name="objet" value="${esc(d.objet)}" placeholder="Remplacement du cylindre, fuite toiture…"></label>
     <div class="grid2"><label>${esc(t('Montant (€)'))}${sg('montant')}<input name="montant" inputmode="decimal" value="${d.montant != null ? esc(String(d.montant).replace('.', ',')) : ''}" placeholder="1 240,00"></label>
     <label class="stsel">${esc(t('État'))}<select name="st"></select></label></div>
@@ -538,6 +538,7 @@ function docForm(d, { file, bytes, thumb, step, guessed = {}, onSave, onSkip } =
     if (a.dataset.a === 'qsyn') synForm({}, (x) => { f.syn.innerHTML = synOptions(x.id); f.res.innerHTML = resOptions(x.id, ''); });
     if (a.dataset.a === 'qres') resForm({ syn: f.syn.value }, (x) => { f.syn.innerHTML = synOptions(x.syn); f.res.innerHTML = resOptions(x.syn, x.id); f.cli.innerHTML = cliOptions(x.id, f.cli.value); });
     if (a.dataset.a === 'qcli') cliForm({ res: f.res.value }, (x) => { f.cli.innerHTML = cliOptions(f.res.value, x.id); });
+    if (a.dataset.a === 'qcliname') cliForm({ nom: a.dataset.n, type: a.dataset.ty || 'proprietaire', res: f.res.value }, (x) => { f.cli.innerHTML = cliOptions(f.res.value, x.id); a.remove(); });
   });
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -729,7 +730,7 @@ function assForm(d, { file, bytes, thumb, step, guessed = {}, onSave, onSkip } =
     <div class="grid3"><label>${esc(t('N° de police'))}${sg('police')}<input name="police" value="${esc(d.police)}"></label><label>${esc(t('Date'))}${sg('date')}<input name="date" type="date" value="${esc(d.date)}" required></label><label>${esc(t('Date du sinistre'))}${sg('dateSin')}<input name="dateSin" type="date" value="${esc(d.dateSin)}"></label></div>
     <div class="grid2"><label>${esc(t('Syndic · gérance · agence'))}${sg('syn')}<span class="row"><select name="syn">${synOptions(d.syn)}</select><button type="button" class="btn g sq" data-a="qsyn">＋</button></span></label>
     <label>${esc(t('Résidence'))}${sg('res')}<span class="row"><select name="res">${resOptions(d.syn, d.res)}</select><button type="button" class="btn g sq" data-a="qres">＋</button></span></label></div>
-    <label>${esc(t('Client'))}${sg('cli')}<span class="row"><select name="cli">${cliOptions(d.res, d.cli)}</select><button type="button" class="btn g sq" data-a="qcli" data-tt="Nouveau client">＋</button></span></label>
+    <label>${esc(t('Client'))}${sg('cli')}<span class="row"><select name="cli">${cliOptions(d.res, d.cli)}</select><button type="button" class="btn g sq" data-a="qcli" data-tt="Nouveau client">＋</button></span></label>${(() => { const cand = !d.cli && d.txt ? namesIn(d.txt).find((x) => !live('cli').some((c) => norm(c.nom) === norm(x.nom))) : null; return cand ? `<button type="button" class="lnk small newcli" data-a="qcliname" data-n="${esc(cand.nom)}" data-ty="${esc(cand.type || '')}">＋ ${esc(t('Créer le client « {0} »', cand.nom))}</button>` : ''; })()}
     <label>${esc(t('Sinistre (nature)'))}<input name="objet" value="${esc(d.objet)}" placeholder="Dégât des eaux, bris de vitre…"></label>
     <div class="grid3"><label>${esc(t('Pris en charge (€)'))}${sg('montant')}<input name="montant" inputmode="decimal" value="${amount(d.montant)}" placeholder="1 240,00"></label><label>${esc(t('Franchise (€)'))}${sg('franchise')}<input name="franchise" inputmode="decimal" value="${amount(d.franchise)}"></label>
     <label>${esc(t('État'))}<select name="st">${Object.entries(STATES.ass).map(([v, l]) => `<option value="${v}"${(d.st || 'attente') === v ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}</select></label></div>
@@ -750,6 +751,7 @@ function assForm(d, { file, bytes, thumb, step, guessed = {}, onSave, onSkip } =
     if (a.dataset.a === 'qsyn') synForm({}, (x) => { f.syn.innerHTML = synOptions(x.id); f.res.innerHTML = resOptions(x.id, ''); });
     if (a.dataset.a === 'qres') resForm({ syn: f.syn.value }, (x) => { f.syn.innerHTML = synOptions(x.syn); f.res.innerHTML = resOptions(x.syn, x.id); f.cli.innerHTML = cliOptions(x.id, f.cli.value); });
     if (a.dataset.a === 'qcli') cliForm({ res: f.res.value }, (x) => { f.cli.innerHTML = cliOptions(f.res.value, x.id); });
+    if (a.dataset.a === 'qcliname') cliForm({ nom: a.dataset.n, type: a.dataset.ty || 'proprietaire', res: f.res.value }, (x) => { f.cli.innerHTML = cliOptions(f.res.value, x.id); a.remove(); });
   });
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -850,12 +852,146 @@ function cliForm(x, done) {
 function viewClients(main) {
   const ass = live('ass');
   const list = live('cli').sort((a, b) => a.nom.localeCompare(b.nom));
-  main.innerHTML = `<div class="mhead"><a class="btn g" href="#/ass">‹ 🛡️ ${esc(t('Assurances'))}</a><h2>👤 ${esc(t('Clients'))}</h2><button class="btn" data-a="newcli">＋ ${esc(t('Ajouter'))}</button></div>
+  main.innerHTML = `<div class="mhead"><h2>👤 ${esc(t('Clients'))}</h2><span class="grow"></span><label class="btn g">📥 ${esc(t('Importer (Excel, CSV, PDF)'))}<input type="file" hidden accept=".xlsx,.csv,.txt,.pdf" id="impcli"></label><button class="btn g" data-a="scancli">🔎 ${esc(t('Trouver dans les PDF'))}</button><button class="btn" data-a="newcli">＋ ${esc(t('Client'))}</button></div>
   ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button></div>
     <div class="mut small">${esc([resName(c.res), c.tel, c.email].filter(Boolean).join(' · '))}</div>
     <div class="kpis"><span><b>${l.length}</b> ${esc(t('prise(s) en charge'))}</span><span><b>${money(tot.pris)}</b> ${esc(t('pris en charge'))}</span></div>
     <div class="row"><button class="btn g sm" data-a="acli" data-id="${c.id}">🛡️ ${esc(t('Prises en charge'))}</button>${c.email ? `<a class="btn g sm" href="mailto:${esc(c.email)}">✉️</a>` : ''}${c.tel ? `<a class="btn g sm" href="tel:${esc(c.tel)}">📞</a>` : ''}</div></div>`; }).join('')}</div>`
   : `<div class="empty">${esc(t('Aucun client pour l’instant.'))}<br><br><button class="btn" data-a="newcli">＋ ${esc(t('Ajouter un client'))}</button></div>`}`;
+  const ic = $('#impcli', main); if (ic) ic.onchange = (e) => { const f = e.target.files[0]; if (f) importClients(f); };
+}
+
+// ── 📥 Importer : documents, prises en charge, listes de clients (Excel, CSV, PDF), clients trouvés dans les PDF ──
+const IMPORT_KINDS = [
+  { k: 'doc', ic: '📄', t: 'Devis, rapports, factures', f: 'PDF · JPG · PNG · HEIC · Word (.doc, .docx) · Excel (.xls, .xlsx) · plusieurs à la fois', acc: ACCEPT },
+  { k: 'ass', ic: '🛡️', t: 'Prises en charge des assurances', f: 'PDF · JPG · PNG · HEIC · plusieurs à la fois', acc: '.pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,application/pdf,image/*' },
+  { k: 'cli', ic: '👤', t: 'Liste de clients', f: 'Excel (.xlsx) · CSV (.csv) · PDF (une liste) · texte (.txt)', acc: '.xlsx,.csv,.txt,.pdf,text/csv,application/pdf' },
+];
+function viewImport(main) {
+  main.innerHTML = `<div class="mhead"><h2>📥 ${esc(t('Importer'))}</h2></div><p class="mut">${esc(t('Choisissez ce que vous importez, puis déposez les fichiers (ou touchez pour les choisir). Rien n’est enregistré sans votre confirmation.'))}</p>
+  <div class="impgrid">${IMPORT_KINDS.map((x) => `<label class="drop impbox" data-imp="${x.k}"><input type="file" multiple accept="${x.acc}" hidden data-imp="${x.k}"><div class="big">${x.ic}</div><b>${esc(t(x.t))}</b><div class="fmt">${esc(t(x.f))}</div></label>`).join('')}
+  <div class="drop impbox" data-a="scancli"><div class="big">🔎</div><b>${esc(t('Trouver les clients dans les PDF'))}</b><div class="fmt">${esc(t('Lit les PDF déjà chargés (ceux qui contiennent du texte) et propose les clients trouvés, avec leurs documents.'))}</div></div>
+  <a class="drop impbox" href="#/reglages"><div class="big">📦</div><b>${esc(t('Sauvegarde LGR'))}</b><div class="fmt">${esc(t('Fichier .lgr (dans Réglages → Sauvegarde chiffrée)'))}</div></a></div>
+  <p class="mut small">⚠️ ${esc(t('Les PDF scannés (photo d’une feuille) et les photos ne contiennent pas de texte : l’app ne peut pas y lire les noms ni les numéros.'))}</p>`;
+  $$('.impbox[data-imp]', main).forEach((box) => {
+    const go = (files) => { const k = box.dataset.imp; if (!files.length) return; if (k === 'cli') importClients(files[0]); else addDocs(files, k); };
+    box.querySelector('input').onchange = (e) => go([...e.target.files]);
+    box.ondragover = (e) => { e.preventDefault(); e.stopPropagation(); box.classList.add('over'); }; box.ondragleave = () => box.classList.remove('over');
+    box.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); box.classList.remove('over'); go([...e.dataTransfer.files]); };
+  });
+}
+// petit lecteur .xlsx (ZIP + XML), sans bibliothèque : première feuille
+async function readXlsx(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('xlsx');
+  const n = dv.getUint16(e + 10, true); let o = dv.getUint32(e + 16, true); const files = {};
+  for (let i = 0; i < n; i++) {
+    const m = dv.getUint16(o + 10, true), cs = dv.getUint32(o + 20, true), nl = dv.getUint16(o + 28, true), xl = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true), lo = dv.getUint32(o + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(o + 46, o + 46 + nl));
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    files[name] = { m, data: u8.subarray(start, start + cs) }; o += 46 + nl + xl + cl;
+  }
+  const txt = async (name) => { const f = files[name]; if (!f) return ''; const b = f.m === 0 ? f.data : new Uint8Array(await new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); return new TextDecoder().decode(b); };
+  const xml = (s) => new DOMParser().parseFromString(s, 'application/xml');
+  const tags = (d, tg) => [...d.getElementsByTagNameNS('*', tg)];
+  const ss = tags(xml(await txt('xl/sharedStrings.xml') || '<sst/>'), 'si').map((si) => tags(si, 't').map((x) => x.textContent).join(''));
+  const sheet = Object.keys(files).filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0];
+  if (!sheet) throw new Error('xlsx');
+  const colIdx = (r) => { let c = 0; for (const ch of r.replace(/\d+/g, '')) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
+  return tags(xml(await txt(sheet)), 'row').map((row) => { const out = []; tags(row, 'c').forEach((c) => { const ty = c.getAttribute('t'), v = tags(c, 'v')[0]; out[colIdx(c.getAttribute('r') || 'A1')] = ty === 's' ? ss[+(v ? v.textContent : 0)] : ty === 'inlineStr' ? tags(c, 't').map((x) => x.textContent).join('') : v ? v.textContent : ''; }); return [...out].map((x) => (x ?? '').toString().trim()); });
+}
+function readCsv(text) {
+  const first = text.split(/\r?\n/)[0] || '', sep = [';', '\t', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
+    else if (c === '"') q = true; else if (c === sep) { row.push(cur.trim()); cur = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur.trim()); rows.push(row); row = []; cur = ''; } else cur += c;
+  }
+  if (cur || row.length) { row.push(cur.trim()); rows.push(row); }
+  return rows.filter((r) => r.some(Boolean));
+}
+const COLS_CLI = { nom: /^(nom|name|client|clients|raison sociale|soci[ée]t[ée]|nom et pr[ée]nom|nom complet|denomination|d[ée]nomination)$/, prenom: /^(pr[ée]nom|first ?name)$/, type: /^(type|qualit[ée]|statut|r[ôo]le)$/, res: /^(r[ée]sidence|immeuble|b[âa]timent|building|copropri[ée]t[ée]|palazzo)$/, adr: /^(adresse|address|rue)$/, tel: /^(t[ée]l[ée]?phone|t[ée]l\.?|gsm|mobile|portable|phone)$/, email: /^(e-?mail|mail|courriel)$/, notes: /^(notes?|remarques?|commentaires?)$/ };
+const typeOf = (v) => { const n = norm(v); return /copro/.test(n) ? 'copro' : /locat|tenant|mieter|inquilin/.test(n) ? 'locataire' : /propri|owner|eigent/.test(n) ? 'proprietaire' : ''; };
+function matchRes(v) { const n = norm(v); if (!n) return ''; const r = live('res').find((x) => { const a = norm(x.nom), b = norm(resAddr(x)); return (a && (n.includes(a) || a.includes(n))) || (b && n.length > 6 && (b.includes(n) || n.includes(norm([x.rue, x.num].filter(Boolean).join(' '))))); }); return r ? r.id : ''; }
+function rowsToClients(rows) {
+  let head = (rows[0] || []).map((h) => norm(h).replace(/[:*]/g, '').trim()), map = {};
+  head.forEach((h, i) => { for (const [k, re] of Object.entries(COLS_CLI)) if (re.test(h) && map[k] == null) map[k] = i; });
+  const hasHead = map.nom != null; if (!hasHead) map = { nom: 0 };
+  return rows.slice(hasHead ? 1 : 0).map((r) => {
+    const nom = [r[map.prenom], r[map.nom]].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    const resTxt = [r[map.res], r[map.adr]].filter(Boolean).join(' ');
+    return { nom, type: typeOf(r[map.type] || '') || typeOf(nom), res: matchRes(resTxt) || matchRes(nom), tel: r[map.tel] || '', email: r[map.email] || '', notes: [r[map.notes], !matchRes(resTxt) && r[map.adr] ? r[map.adr] : ''].filter(Boolean).join(' · ') };
+  }).filter((c) => c.nom && c.nom.length > 1 && c.nom.length < 90);
+}
+async function importClients(file) {
+  let rows = [];
+  try {
+    const u8 = new Uint8Array(await file.arrayBuffer());
+    if (/\.xlsx$/i.test(file.name) || (u8[0] === 0x50 && u8[1] === 0x4b)) rows = await readXlsx(u8);
+    else if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') rows = (await pdfText(u8, 60)).text.split('\n').map((l) => l.split(/\s{3,}|\t|;/).map((x) => x.trim()));
+    else rows = readCsv(new TextDecoder().decode(u8));
+  } catch { return toast(t('Fichier non reconnu.')); }
+  const list = rowsToClients(rows);
+  if (!list.length) return toast(t('Aucun client trouvé dans ce fichier.'));
+  previewClients(list.map((c) => ({ ...c, docs: [] })), t('Clients du fichier « {0} »', file.name));
+}
+// proposition à confirmer : chaque ligne avec case, nom, type, résidence ; les clients déjà là sont décochés (rien en double)
+function previewClients(list, title) {
+  const ex = new Map(live('cli').map((c) => [norm(c.nom), c]));
+  const s = sheet(`<h3>👤 ${esc(title)}</h3><p class="mut small">${esc(t('Vérifiez, corrigez si besoin, décochez ce qui ne va pas, puis importez.'))}</p>
+    <div class="impl"><table class="docs"><thead><tr><th></th><th>${esc(t('Nom'))}</th><th>${esc(t('Type'))}</th><th>${esc(t('Résidence'))}</th><th>${esc(t('Documents'))}</th></tr></thead><tbody>
+    ${list.map((c, i) => { const old = ex.get(norm(c.nom)); return `<tr data-i="${i}"><td><input type="checkbox" name="ok"${old && !c.docs.length ? '' : ' checked'}></td><td><input name="nom" value="${esc(c.nom)}">${old ? `<div class="small mut">✓ ${esc(t('déjà dans vos clients'))}</div>` : ''}<div class="small mut">${esc([c.tel, c.email].filter(Boolean).join(' · '))}</div></td>
+      <td><select name="type">${Object.entries(CLI_TYPES).map(([k, l]) => `<option value="${k}"${(c.type || (old && old.type) || 'proprietaire') === k ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}</select></td>
+      <td><select name="res">${resOptions('', c.res || (old && old.res) || '')}</select></td><td class="small">${c.docs.map((d) => tag(d) + ' ' + esc(d.no || '')).join('<br>') || '—'}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="row end"><button class="btn g" data-a="x">${esc(t('Annuler'))}</button><button class="btn" data-a="go">${esc(t('Importer et relier'))}</button></div>`, { wide: true });
+  s.onclick = (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'x') return closeSheet();
+    if (a.dataset.a !== 'go') return;
+    let nc = 0, nd = 0;
+    $$('tbody tr', s).forEach((tr) => {
+      if (!tr.querySelector('[name=ok]').checked) return;
+      const c = list[+tr.dataset.i], nom = tr.querySelector('[name=nom]').value.trim(); if (!nom) return;
+      let rec = ex.get(norm(nom));
+      if (!rec) { rec = put('cli', { nom, type: tr.querySelector('[name=type]').value, res: tr.querySelector('[name=res]').value, tel: c.tel || '', email: c.email || '', notes: c.notes || '' }); ex.set(norm(nom), rec); nc++; }
+      for (const d of c.docs) { const x = getAny(d.id); if (x && !x.cli) { x.cli = rec.id; if (!x.res && rec.res) x.res = rec.res; put(colOf(x), x); nd++; } }
+    });
+    closeSheet(); toast(t('{0} client(s) créé(s) · {1} document(s) relié(s)', nc, nd)); render();
+  };
+}
+// noms de clients dans le texte d'un PDF (client, propriétaire, locataire, sinistré, copropriété, Madame / Monsieur…)
+function namesIn(text) {
+  const T = String(text || ''), out = [];
+  const skip = new Set([...live('syn').map((x) => norm(x.nom)), norm((S.db.soc || {}).nom || ''), ...KNOWN_CIES.map(norm)].filter(Boolean));
+  const add = (raw, kind) => {
+    let n = String(raw).replace(/\s+/g, ' ').replace(/^(?:[:\-–—]\s*)/, '').replace(/[\s.,;:–—-]+$/, '').trim();
+    n = n.split(/\s+[—–-]\s+|\s{2,}|,\s*(?=\d)|\s+(?:n[°º]|tél|tel|gsm|e-?mail|adresse|rue)\b/i)[0].trim();
+    if (n.length < 3 || n.length > 60 || /^\d/.test(n) || skip.has(norm(n)) || [...skip].some((x) => x && norm(n).includes(x))) return;
+    out.push({ nom: n, type: kind });
+  };
+  for (const m of T.matchAll(/(?:^|\n|\s)(client|propri[ée]taire|locataire|copropri[ée]taire|sinistr[ée]|assur[ée]|ma[îi]tre d.ouvrage|destinataire|occupant)\s*:\s*([^\n]{3,80})/gi)) add(m[2], typeOf(m[1]) || (/sinistr|assur/i.test(m[1]) ? '' : 'proprietaire'));
+  for (const m of T.matchAll(/\b(Copropri[ée]t[ée]\s+(?:de\s+la\s+|du\s+|des\s+|de\s+l.)?[A-ZÉÈÀ][^\n,;:]{2,40})/g)) add(m[1], 'copro');
+  for (const m of T.matchAll(/\b(Madame|Monsieur|Mme|M\.|Mr\.?|Mrs\.?|Herr|Frau|Sig\.(?:ra)?)\s+([A-ZÉÈÀ][\wÀ-ÿ'’-]+(?:\s+[A-ZÉÈÀ][\wÀ-ÿ'’-]+){0,3})/g)) add(m[1] + ' ' + m[2], '');
+  const seen = new Set(), uniq = out.filter((x) => { const k = norm(x.nom); if (seen.has(k)) return false; seen.add(k); return true; });
+  // « Madame Anna Prova » et « Madame Anna Prova Fuite » (mot de la ligne suivante) : on garde le plus court
+  return uniq.filter((x) => !uniq.some((y) => y !== x && norm(x.nom).startsWith(norm(y.nom) + ' ')));
+}
+function scanClients() {
+  const groups = new Map();
+  for (const d of [...live('doc'), ...live('ass')]) {
+    if (!d.txt) continue;
+    for (const c of namesIn(d.txt)) {
+      const k = norm(c.nom); if (!groups.has(k)) groups.set(k, { nom: c.nom, type: c.type, docs: [], resCount: {} });
+      const g = groups.get(k); g.docs.push(d); if (!g.type && c.type) g.type = c.type; if (d.res) g.resCount[d.res] = (g.resCount[d.res] || 0) + 1;
+    }
+  }
+  const ex = new Map(live('cli').map((c) => [norm(c.nom), c]));
+  const list = [...groups.values()].map((g) => ({ nom: g.nom, type: g.type, res: Object.entries(g.resCount).sort((a, b) => b[1] - a[1])[0]?.[0] || '', docs: g.docs.filter((d) => !d.cli) }))
+    .filter((g) => !ex.has(norm(g.nom)) || g.docs.length).sort((a, b) => b.docs.length - a.docs.length);
+  if (!list.length) return toast(t('Aucun nouveau client trouvé dans les PDF.'), 4000);
+  previewClients(list, t('Clients trouvés dans vos PDF'));
 }
 
 // ── Récapitulatifs ──
@@ -1025,7 +1161,7 @@ function viewReglages(main) {
     ${m.onServer ? `<button class="btn g" data-a="syncnow">🔄 ${esc(t('Synchroniser maintenant'))}</button>${S.err === 'auth' ? `<button class="btn" data-a="relogin">🔑 ${esc(t('Se reconnecter'))}</button>` : ''}` : `<button class="btn" data-a="enablesync">☁️ ${esc(t('Activer la synchronisation'))}</button>`}
     <p class="mut small" id="pend"></p></div>
   <div class="card"><h4>🔐 ${esc(t('Sécurité'))}</h4><div class="col"><button class="btn g" data-a="lock">🔒 ${esc(t('Verrouiller maintenant'))}</button><button class="btn g" data-a="chpass">🔑 ${esc(t('Changer la clé d’accès'))}</button><button class="btn g" data-a="newrec">🧩 ${esc(t('Nouvelle clé de secours'))}</button></div></div>
-  <div class="card"><h4>📦 ${esc(t('Sauvegarde chiffrée'))}</h4><p class="mut small">${esc(t('Un fichier .lgr illisible sans votre clé. À garder sur une clé USB ou un disque.'))}</p><div class="col"><button class="btn g" data-a="bk1">📦 ${esc(t('Fiches seulement (léger)'))}</button><button class="btn g" data-a="bk2">📦 ${esc(t('Tout, avec les fichiers'))}</button><label class="btn g">📥 ${esc(t('Importer une sauvegarde'))}<input type="file" accept=".lgr" hidden id="imp"></label></div></div>
+  <div class="card"><h4>📦 ${esc(t('Sauvegarde chiffrée'))}</h4><p class="mut small">${esc(t('Un fichier .lgr illisible sans votre clé. À garder sur une clé USB ou un disque.'))}</p><div class="col"><button class="btn g" data-a="bk1">📦 ${esc(t('Fiches seulement (léger)'))}</button><button class="btn g" data-a="bk2">📦 ${esc(t('Tout, avec les fichiers'))}</button><a class="btn g" href="#/import">📥 ${esc(t('Importer des documents ou des clients'))}</a><label class="btn g">📥 ${esc(t('Importer une sauvegarde'))}<input type="file" accept=".lgr" hidden id="imp"></label></div></div>
   <div class="card"><h4>🗑️ ${esc(t('Corbeille'))}</h4><p class="mut small">${esc(t('{0} élément(s) supprimé(s), à restaurer si besoin.', ['doc', 'ass', 'syn', 'res', 'cli'].reduce((n, c) => n + Object.values(S.db[c]).filter((r) => r.del).length, 0)))}</p><a class="btn g" href="#/corbeille">🗑️ ${esc(t('Ouvrir la corbeille'))}</a></div>
   <div class="card"><h4>📲 ${esc(t('Installer l’app'))}</h4><p class="small">${esc(t('iMac (Safari) : menu Fichier → « Ajouter au Dock ». iPhone / iPad : bouton Partager → « Sur l’écran d’accueil ».'))}</p></div>
   <div class="card"><h4>ℹ️ ${esc(t('À propos'))}</h4><p class="small">LGR · Lux Gestion Résidences — ${esc(t('Résidences & Syndics'))} · v${VERSION}</p><p class="mut small">${esc(t('Données chiffrées sur l’appareil (AES-256) avant tout envoi : le serveur ne peut pas les lire.'))}</p></div></div>`;
@@ -1083,6 +1219,7 @@ async function onClick(e) {
     case 'editres': resForm(get('res', id)); break;
     case 'soc': socForm(); break;
     case 'addass': addDocs(null, 'ass'); break;
+    case 'scancli': scanClients(); break;
     case 'tz': setTile(TS + (+a.dataset.v) * (TS < 400 ? 40 : 100)); break;
     case 'view': VIEW = a.dataset.v; ls.set('lgrView', VIEW); render(); break;
     case 'big': SEL = id; $$('.tile.sel').forEach((x) => x.classList.remove('sel')); a.classList.add('sel'); openBig(id); break;

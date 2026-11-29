@@ -15,6 +15,9 @@ const MIME = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript',
   mk(['# RAPPORT D’INTERVENTION', 'Rapport n° R-2026-077', 'Date : 10/11/2026', 'Résidence Les Tilleuls', 'Travaux terminés, cylindre remplacé.'], 'rapport-R-2026-077.pdf');
   mk(['# FACTURE', 'Facture n° F-2026-117', 'Date : 08/11/2026', 'Le Belvédère', 'Débouchage colonne', 'Total : 685,50 €'], 'facture-F-2026-117.pdf');
   mk(['# FOYER ASSURANCES', 'Prise en charge', 'Sinistre n° S-2026-4455', 'Police n° P-778899', 'Luxembourg, le 18/11/2026', 'Date du sinistre : 02/11/2026', 'Résidence Les Tilleuls — client : Copropriété Tilleuls', 'Dégât des eaux', 'Montant pris en charge : 1 100,00 €', 'Franchise : 140,00 €'], 'foyer-S-2026-4455.pdf');
+  mk(['# RAPPORT D’INTERVENTION', 'Rapport n° R-2026-080', 'Date : 21/11/2026', 'Le Belvédère', 'Locataire : Madame Anna Prova', 'Fuite réparée sous l’évier.'], 'rapport-R-2026-080.pdf');
+  writeFileSync(D + 'clients.csv', 'Nom;Type;Résidence;Téléphone;E-mail\nMadame Claire Exemple;Locataire;Le Belvédère;+352 000 000;claire@exemple.example\nCopropriété Tilleuls;Copropriété;Les Tilleuls;;\n');
+  { const { xlsxBlob } = await import('../../ares/xlsx.js'); writeFileSync(D + 'clients.xlsx', Buffer.from(await xlsxBlob(['Nom', 'Résidence', 'GSM'], [['Monsieur Paul Essai', 'Résidence Les Tilleuls', '+352 111']], 'Clients').arrayBuffer())); }
   writeFileSync(D + 'devis-excel.xlsx', Buffer.from('PK essai')); copyFileSync(R + '/LGR-residences/icons/lgr-192.png', D + 'logo.png'); console.log('captures :', D + 'shots'); }
 const PASS = 'Une phrase assez longue 2026';
 let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
@@ -169,12 +172,38 @@ await p.click('.zoomov [data-z=close]'); await p.click('[data-a=view][data-v=lis
 await p.fill('#q', 'copropriete tilleuls'); await W(p, 700); await p.click('.clicard [data-a=cliRecap]'); await W(p, 700);
 ok((await p.$$('.recapbox tbody tr')).length >= 4 && (await p.textContent('.recapbox .rhead')).includes('Copropriété Tilleuls'), 'récapitulatif du client : ' + (await p.$$('.recapbox tbody tr')).length + ' lignes');
 await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
+// 📥 Importer : clients depuis CSV et Excel, proposition « ＋ Créer le client », clients trouvés dans les PDF
+await p.click('.side a[href="#/import"]'); await W(p, 400);
+ok((await p.textContent('.main')).includes('Excel (.xlsx) · CSV (.csv) · PDF'), 'page Importer : formats affichés');
+await shot(p, '21-importer');
+await p.setInputFiles('input[data-imp=cli]', D + 'clients.csv'); await p.waitForSelector('.sheet .impl', { timeout: 15000 });
+const cks = await p.$$eval('.sheet tbody [name=ok]', (x) => x.map((c) => c.checked));
+ok(cks.length === 2 && cks[0] && !cks[1], 'CSV : 2 lignes, le client déjà là est décoché (pas de doublon)');
+ok((await p.$eval('.sheet tbody tr [name=res]', (e) => e.selectedOptions[0].text)) === 'Le Belvédère' && (await p.$eval('.sheet tbody tr [name=type]', (e) => e.value)) === 'locataire', 'CSV : résidence et type reconnus');
+await shot(p, '22-import-clients');
+await p.click('.sheet [data-a=go]'); await W(p, 500);
+await p.setInputFiles('input[data-imp=cli]', D + 'clients.xlsx'); await p.waitForSelector('.sheet .impl', { timeout: 15000 });
+ok((await p.$eval('.sheet tbody [name=nom]', (e) => e.value)) === 'Monsieur Paul Essai' && (await p.$eval('.sheet tbody tr [name=res]', (e) => e.selectedOptions[0].text)) === 'Résidence Les Tilleuls', 'Excel : nom et résidence lus');
+await p.click('.sheet [data-a=go]'); await W(p, 500);
+await p.setInputFiles('input[data-imp=doc]', D + 'rapport-R-2026-080.pdf'); await p.waitForSelector('.sheet form[data-f=doc]', { timeout: 20000 }); await W(p, 500);
+ok((await p.textContent('.sheet [data-a=qcliname]').catch(() => '')).includes('Anna Prova'), 'nouveau PDF : propose « ＋ Créer le client « Madame Anna Prova » »');
+await p.click('.sheet button:not([type=button])'); await W(p, 900);
+await p.click('.side a[href="#/import"]'); await W(p, 300); await p.click('.impbox[data-a=scancli]'); await p.waitForSelector('.sheet .impl', { timeout: 15000 });
+const found = await p.$$eval('.sheet tbody [name=nom]', (x) => x.map((i) => i.value));
+ok(found.includes('Madame Anna Prova') && !found.some((x) => x.startsWith('Madame Anna Prova ')), 'clients trouvés dans les PDF : ' + found.join(', '));
+await p.$$eval('.sheet tbody tr', (rows) => rows.forEach((tr) => { const ok = tr.querySelector('[name=ok]'); ok.checked = tr.querySelector('[name=nom]').value === 'Madame Anna Prova'; }));
+await p.click('.sheet [data-a=go]'); await W(p, 600);
+await p.click('.side a[href="#/docs"]'); await p.fill('#q', 'anna prova'); await W(p, 700);
+ok((await p.textContent('.clicard').catch(() => '')).includes('R-2026-080'), 'client créé depuis les PDF et relié à son rapport');
+await p.click('.side a[href="#/clients"]'); await W(p, 400);
+ok((await p.$$('.cards .card')).length === 4, 'page Clients : 4 clients (1 + CSV + Excel + PDF)');
+await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
 // sync
 await p.click('[href="#/reglages"]'); await p.click('[data-a=enablesync]'); await p.fill('.sheet [name=code]', 'faux'); await p.click('.sheet button:not([type=button])'); await W(p, 800);
 ok((await p.textContent('.sheet .err')).includes('incorrect'), 'mauvais code refusé');
 await p.fill('.sheet [name=code]', 'code-lgr-prova'); await p.click('.sheet button:not([type=button])'); await p.waitForSelector('.sheet', { state: 'detached', timeout: 30000 }); await W(p, 1500);
 const keys = [...store.keys()].filter((k) => k.startsWith('lgr/'));
-ok(keys.includes('lgr/meta.json') && keys.includes('lgr/data.bin') && keys.filter((k) => k.startsWith('lgr/f/')).length === 6, 'serveur : méta + données + 6 fichiers (' + keys.length + ')');
+ok(keys.includes('lgr/meta.json') && keys.includes('lgr/data.bin') && keys.filter((k) => k.startsWith('lgr/f/')).length === 7, 'serveur : méta + données + 7 fichiers (' + keys.length + ')');
 const raw = Buffer.from(store.get('lgr/data.bin').b).toString('latin1');
 ok(!/Tilleuls|Alpha|F-2026/.test(raw), 'données illisibles sur le serveur (chiffrées)');
 ok((await p.textContent('.syncb')).includes('Synchronisé'), 'badge : Synchronisé');
@@ -186,7 +215,7 @@ const { c: ph, p: q } = await ctx({ width: 390, height: 844 }, { deviceScaleFact
 await q.goto(U); await q.waitForSelector('[data-a=have]'); await q.click('[data-a=have]'); await q.fill('[name=p]', 'mauvaise clé longue'); await q.click('form button'); await W(q, 3000);
 ok((await q.textContent('.err')).includes('incorrecte'), 'iPhone : mauvaise clé refusée');
 await q.fill('[name=p]', PASS); await q.click('form button'); await q.waitForSelector('#tabs a', { timeout: 30000 }); await W(q, 2500);
-ok((await q.$$('table.docs tbody tr')).length === 6, 'iPhone : 5 documents + 1 assurance arrivés du serveur');
+ok((await q.$$('table.docs tbody tr')).length === 7, 'iPhone : 6 documents + 1 assurance arrivés du serveur');
 await q.click('#tabs a[href="#/ass"]'); await W(q, 600); ok((await q.$$('table.docs tbody tr')).length === 1, 'iPhone : la prise en charge est arrivée'); await shot(q, '17-iphone-assurances'); await q.click('#tabs a[href="#/docs"]'); await W(q, 400);
 await shot(q, '10-iphone-docs');
 await q.fill('#q', 'Tilleuls'); await W(q, 600); await shot(q, '11-iphone-search');
@@ -200,19 +229,19 @@ ok(!q.errs.length, 'iPhone : aucune erreur JS ' + q.errs.slice(0, 3).join(' | ')
 // clé de secours sur un 3e appareil
 const { c: c3, p: r } = await ctx({ width: 1100, height: 800 });
 await r.goto(U); await r.click('[data-a=have]'); await r.click('[data-a=rec]'); await r.fill('[name=p]', code.toLowerCase()); await r.click('form button'); await r.waitForSelector('.side', { timeout: 30000 }); await W(r, 2000);
-ok((await r.$$('table.docs tbody tr')).length === 6, '3e appareil : ouvert avec la clé de secours');
+ok((await r.$$('table.docs tbody tr')).length === 7, '3e appareil : ouvert avec la clé de secours');
 // langues
 for (const l of ['en', 'de', 'it']) { await r.click('[href="#/reglages"]'); await r.click(`[data-lang=${l}]`); await W(r, 300); await r.click('[href="#/docs"]'); await W(r, 300); }
 await shot(r, '13-it');
 ok((await r.textContent('.side')).includes('Impostazioni') && (await r.textContent('.main')).includes('Documenti'), 'langue IT');
 // verrouiller / déverrouiller
 await p.click('[href="#/reglages"]'); await p.click('[data-a=lock]'); await p.waitForSelector('[data-f=unlock]'); await p.fill('[name=p]', PASS); await p.click('form button'); await p.waitForSelector('.side', { timeout: 30000 }); await W(p, 800);
-ok((await p.$$('table.docs tbody tr')).length === 6, 'verrouiller puis rouvrir');
+ok((await p.$$('table.docs tbody tr')).length === 7, 'verrouiller puis rouvrir');
 // corbeille
 await p.click('table.docs tbody tr:has-text("D-2026-131")'); await p.click('#prev [data-a=del]'); await p.click('.sheet [data-a=yes]'); await W(p, 500);
-ok((await p.$$('table.docs tbody tr')).length === 5, 'mis à la corbeille');
+ok((await p.$$('table.docs tbody tr')).length === 6, 'mis à la corbeille');
 await p.goto(U + '#/corbeille'); await W(p, 1500); await p.click('[data-a=restore]'); await W(p, 400); await p.click('[href="#/reglages"]'); await p.click('[href="#/docs"]').catch(() => {}); await p.goto(U + '#/docs'); await W(p, 800);
-ok((await p.$$('table.docs tbody tr')).length === 6, 'restauré depuis la corbeille');
+ok((await p.$$('table.docs tbody tr')).length === 7, 'restauré depuis la corbeille');
 ok(!p.errs.length && !r.errs.length, 'aucune erreur JS à la fin ' + [...p.errs, ...r.errs].slice(0, 3).join(' | '));
 await b.close();
 console.log(fails ? `\n${fails} ÉCHEC(S)` : '\nTOUT OK');
