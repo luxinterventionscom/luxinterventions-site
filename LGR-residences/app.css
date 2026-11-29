@@ -232,3 +232,4 @@ body.gridview #app { grid-template-columns: 236px 1fr; } body.gridview .prev { d
 .relrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto auto; gap: 10px; align-items: center; background: var(--c); border: 1px solid var(--l); border-radius: 12px; padding: 10px 12px; }
 .reld { cursor: pointer; }
 @media (max-width: 800px) { .relrow { grid-template-columns: 1fr auto; } .relrow .reld, .relrow .relbest { grid-column: 1 / -1; } }
+.dupwarn { background: rgba(255, 190, 60, .12); border: 1px solid rgba(255, 190, 60, .5); border-radius: 10px; padding: 8px 10px; margin-top: 10px; font-size: 13px; } .dupwarn .row { margin-top: 8px; } .card .dupwarn { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }

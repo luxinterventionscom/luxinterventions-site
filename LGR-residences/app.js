@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.4.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -887,21 +887,50 @@ function cliForm(x, done) {
     <label>${esc(t('Résidence'))}<select name="res">${resOptions('', x.res)}</select></label>
     <div class="grid2"><label>${esc(t('Téléphone'))}<input name="tel" type="tel" value="${esc(x.tel)}"></label><label>${esc(t('E-mail'))}<input name="email" type="email" value="${esc(x.email)}"></label></div>
     <label>${esc(t('Notes'))}<textarea name="notes" rows="2">${esc(x.notes)}</textarea></label>
+    <div class="dupwarn" hidden></div>
     <div class="row end"><button type="button" class="btn g" data-a="x">${esc(t('Annuler'))}</button><button class="btn">${esc(t('Enregistrer'))}</button></div></form>`);
   s.addEventListener('change', (e) => { if (e.target.name === 'type') $$('.typepick .chip', s).forEach((c) => c.classList.toggle('on', c.querySelector('input').checked)); });
-  s.onclick = (e) => { if (e.target.closest('[data-a=x]')) closeSheet(); };
+  let force = false, dup = null;
+  s.onclick = (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'x') closeSheet();
+    if (a.dataset.a === 'dupopen') { closeSheet(); if (done) done(dup); else cliForm(dup); }
+    if (a.dataset.a === 'dupforce') { force = true; $('form', s).requestSubmit(); }
+  };
   $('form', s).onsubmit = (e) => {
     e.preventDefault(); const f = e.target;
+    dup = force ? null : live('cli').find((c) => c.id !== x.id && sameCli(c, { nom: f.nom.value, res: f.res.value }));
+    if (dup) {
+      const w = $('.dupwarn', s); w.hidden = false;
+      w.innerHTML = `⚠️ <b>${esc(t('Ce client existe déjà'))}</b> : ${esc(dup.nom)}${dup.res ? ' · ' + esc(resName(dup.res)) : ''}<div class="row end"><button type="button" class="btn g sm" data-a="dupforce">${esc(t('Créer quand même'))}</button><button type="button" class="btn sm" data-a="dupopen">${esc(t('Ouvrir l’existant'))}</button></div>`;
+      return;
+    }
     const rec = isNew ? {} : get('cli', x.id);
     Object.assign(rec, { type: f.type.value, nom: f.nom.value.trim(), res: f.res.value, tel: f.tel.value.trim(), email: f.email.value.trim(), notes: f.notes.value.trim() });
     put('cli', rec); closeSheet(); if (done) done(rec); else render();
   };
 }
+const cliKey = (n) => norm(n).replace(/[^a-z0-9]+/g, ' ').trim();
+const sameCli = (a, b) => cliKey(a.nom) && cliKey(a.nom) === cliKey(b.nom) && (!a.res || !b.res || a.res === b.res);
+const cliLinks = (id) => [...live('doc'), ...live('ass')].filter((x) => x.cli === id);
+const dupsOf = (c) => live('cli').filter((o) => o.id !== c.id && sameCli(o, c));
+async function mergeCli(id) {
+  const c = get('cli', id), grp = [c, ...dupsOf(c)];
+  grp.sort((a, b) => cliLinks(b.id).length - cliLinks(a.id).length || (a.u || 0) - (b.u || 0));
+  const keep = grp[0], others = grp.slice(1), n = others.reduce((k, o) => k + cliLinks(o.id).length, 0);
+  if (!(await ask(t('Fusionner {0} fiches « {1} » en une seule ? {2} document(s) passent sur la fiche gardée, le doublon va dans la corbeille.', grp.length, keep.nom, n), { ok: '🔀 Fusionner' }))) return;
+  for (const o of others) {
+    cliLinks(o.id).forEach((x) => { x.cli = keep.id; put(colOf(x), x); });
+    for (const k of ['res', 'tel', 'email', 'notes', 'type']) if (!keep[k] && o[k]) keep[k] = o[k];
+    trash('cli', o.id);
+  }
+  put('cli', keep); toast(t('Fusionné')); render();
+}
 function viewClients(main) {
   const ass = live('ass');
   const list = live('cli').sort((a, b) => a.nom.localeCompare(b.nom));
   main.innerHTML = `<div class="mhead"><h2>👤 ${esc(t('Clients'))}</h2><span class="grow"></span><label class="btn g">📥 ${esc(t('Importer (Excel, CSV, PDF)'))}<input type="file" hidden accept=".xlsx,.csv,.txt,.pdf" id="impcli"></label><button class="btn g" data-a="scancli">🔎 ${esc(t('Trouver dans les PDF'))}</button><button class="btn" data-a="newcli">＋ ${esc(t('Client'))}</button></div>
-  ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button></div>
+  ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button></div>${dupsOf(c).length ? `<div class="dupwarn small">⚠️ ${esc(t('Doublon possible'))} <button class="btn sm" data-a="mergecli" data-id="${c.id}">🔀 ${esc(t('Fusionner'))}</button></div>` : ''}
     <div class="mut small">${esc([resName(c.res), c.tel, c.email].filter(Boolean).join(' · '))}</div>
     <div class="kpis"><span><b>${l.length}</b> ${esc(t('prise(s) en charge'))}</span><span><b>${money(tot.pris)}</b> ${esc(t('pris en charge'))}</span></div>
     <div class="row"><button class="btn g sm" data-a="acli" data-id="${c.id}">🛡️ ${esc(t('Prises en charge'))}</button>${c.email ? `<a class="btn g sm" href="mailto:${esc(c.email)}">✉️</a>` : ''}${c.tel ? `<a class="btn g sm" href="tel:${esc(c.tel)}">📞</a>` : ''}</div></div>`; }).join('')}</div>`
@@ -1276,6 +1305,7 @@ async function onClick(e) {
     case 'dosno': { const dos = a.dataset.dos, cur = get('dos', dos) || { id: dos, no: '' }; passForm('Numéro du dossier', [['no', 'N° du dossier (le vôtre ou celui de la gérance)', 'text']], async (f) => { const no = f.no.value.trim(); if (!no) throw new Error(t('Numéro vide')); put('dos', { ...cur, id: dos, no }); closeSheet(); render(); }); const inp = $('.sheet [name=no]'); if (inp) inp.value = cur.no || nextDosNo(); break; }
     case 'newcli': cliForm({ res: a.dataset.res || '' }); break;
     case 'editcli': cliForm(get('cli', id)); break;
+    case 'mergecli': mergeCli(id); break;
     case 'acli': e.preventDefault(); AF = { ...AF, cli: id }; saveA(); location.hash = '#/ass'; render(); break;
     case 'aclear': AF = { ...AF, per: 'all', y: new Date().getFullYear(), syn: '', res: '', cli: '', cie: '', st: '' }; saveA(); render(); break;
     case 'axls': download(assXlsx(AF), assFname(AF, 'xlsx')); break;
