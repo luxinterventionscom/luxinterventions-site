@@ -34,8 +34,8 @@ const fSet = (k, v) => tx('files', 'readwrite', (s) => s.put(v, k));
 const fKeys = () => tx('files', 'readonly', (s) => s.getAllKeys());
 
 export const uid = () => [...randomBytes(10)].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 16);
-export const emptyDb = () => ({ v: 1, syn: {}, res: {}, doc: {}, cli: {}, ass: {}, soc: {} });
-export const COLS = ['syn', 'res', 'doc', 'cli', 'ass']; // cli = clients, ass = prises en charge des assurances
+export const emptyDb = () => ({ v: 1, syn: {}, res: {}, doc: {}, cli: {}, ass: {}, dos: {}, soc: {} });
+export const COLS = ['syn', 'res', 'doc', 'cli', 'ass', 'dos']; // dos = numéros des dossiers d'intervention // cli = clients, ass = prises en charge des assurances
 
 export const S = { meta: null, dek: null, token: '', db: emptyDb(), etag: '', dirty: false, online: navigator.onLine, server: '', lastSync: 0, err: '' };
 const listeners = new Set();
@@ -204,6 +204,10 @@ export async function readFile(id) {
   }
   return decryptBytes(S.dek, enc, 'lgr-file:' + id);
 }
+// miniatures (1re page, 500 px) : chiffrées, gardées seulement sur cet appareil (elles se refont si besoin)
+const isThumb = (k) => String(k).startsWith('th_');
+export async function thumbGet(fid) { const e = await fGet('th_' + fid).catch(() => null); return e ? decryptBytes(S.dek, e, 'lgr-th:' + fid) : null; }
+export async function thumbSet(fid, bytes) { await fSet('th_' + fid, await encryptBytes(S.dek, bytes, 'lgr-th:' + fid)); }
 export const pendingCount = async () => ((await kvGet('pend')) || []).length;
 export const localFileIds = () => fKeys();
 
@@ -255,7 +259,7 @@ export async function enableSync(setupCode) {
   if (!r.ok) throw new Error('server');
   m.onServer = true; await kvSet('meta', m);
   S.dirty = true; S.etag = '';
-  const all = await fKeys(); const pend = new Set((await kvGet('pend')) || []); all.forEach((k) => pend.add(k)); await kvSet('pend', [...pend]);
+  const all = (await fKeys()).filter((k) => !isThumb(k)); const pend = new Set((await kvGet('pend')) || []); all.forEach((k) => pend.add(k)); await kvSet('pend', [...pend]);
   await sync();
 }
 addEventListener('online', () => { S.online = true; sync(); emit('status'); });
@@ -266,7 +270,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ── Sauvegarde chiffrée (fichier .lgr) : méta + données + fichiers, tous chiffrés ──
 export async function backupBlob(withFiles) {
   const parts = [JSON.stringify({ lgr: 1, at: new Date().toISOString(), meta: { ...S.meta, onServer: false }, data: b64.encode(await encryptJson(S.dek, S.db, 'lgr-data')) }) + '\n'];
-  if (withFiles) for (const id of await fKeys()) parts.push(id + '\t' + b64.encode(await fGet(id)) + '\n');
+  if (withFiles) for (const id of (await fKeys()).filter((k) => !isThumb(k))) parts.push(id + '\t' + b64.encode(await fGet(id)) + '\n');
   return new Blob(parts, { type: 'application/octet-stream' });
 }
 // importer : fusion avec ce qui est déjà là (rien n'est écrasé) ; la sauvegarde doit venir du même coffre (même clé)
@@ -276,7 +280,7 @@ export async function importBackup(text) {
   let remote;
   try { remote = await decryptJson(S.dek, b64.decode(head.data), 'lgr-data'); } catch { throw new Error('otherkey'); }
   let nf = 0; const pend = new Set((await kvGet('pend')) || []);
-  for (const l of lines.slice(1)) { const i = l.indexOf('\t'); if (i < 0) continue; const id = l.slice(0, i); if (!(await fGet(id))) { await fSet(id, b64.decode(l.slice(i + 1))); pend.add(id); nf++; } }
+  for (const l of lines.slice(1)) { const i = l.indexOf('\t'); if (i < 0) continue; const id = l.slice(0, i); if (!isThumb(id) && !(await fGet(id))) { await fSet(id, b64.decode(l.slice(i + 1))); pend.add(id); nf++; } }
   await kvSet('pend', [...pend]);
   S.db = merge(S.db, remote); S.dirty = true; await saveLocal(); emit('load'); sync();
   return { docs: Object.keys(remote.doc || {}).length, files: nf };
