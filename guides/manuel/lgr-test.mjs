@@ -203,6 +203,15 @@ ok((await p.textContent('.clicard').catch(() => '')).includes('R-2026-080'), 'cl
 await p.click('.side a[href="#/clients"]'); await W(p, 400);
 { const hb = await p.$$eval('.mhead .btn', (x) => x.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })); ok(hb.length === 3 && hb.every((v) => v[0] === hb[0][0] && v[1] === hb[0][1]), 'page Clients : 3 boutons alignés, même hauteur ' + JSON.stringify(hb)); }
 ok((await p.$$('.cards .card')).length === 4, 'page Clients : 4 clients (1 + CSV + Excel + PDF)');
+// doublon : avertissement à l'enregistrement, puis 🔀 Fusionner
+await p.click('.mhead [data-a=newcli]'); await p.fill('.sheet [name=nom]', 'COPROPRIETE  tilleuls'); await p.click('.sheet button:not([type=button])'); await W(p, 300);
+ok(await p.isVisible('.sheet .dupwarn:has-text("existe déjà")'), 'doublon : « Ce client existe déjà » avant d’enregistrer');
+await p.click('.sheet [data-a=dupforce]'); await W(p, 500);
+ok((await p.$$('.cards .card')).length === 5 && (await p.$$('.cards .card .dupwarn')).length === 2, 'doublon : « Créer quand même » → 2 fiches marquées « Doublon possible »');
+await shot(p, '25-doublon');
+await p.click('.cards .card [data-a=mergecli]'); await p.click('.sheet [data-a=yes]'); await W(p, 600);
+const kept = await p.$$eval('.cards .card', (x) => x.map((e) => e.textContent));
+ok(kept.length === 4 && !kept.some((x) => x.includes('Doublon')) && kept.some((x) => x.includes('Copropriété Tilleuls') && /1\s*prise/.test(x)), 'fusion : 4 clients, la fiche gardée a sa prise en charge');
 await p.click('.side a[href="#/relier"]'); await W(p, 500);
 { const n0 = await p.$$('.relrow'); const badge = await p.textContent('.side .navc').catch(() => '');
   ok(n0.length >= 2 && Number(badge) === n0.length, 'À relier : ' + n0.length + ' documents seuls, compteur dans le menu = ' + badge);
