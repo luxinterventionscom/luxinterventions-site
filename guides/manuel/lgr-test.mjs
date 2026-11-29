@@ -175,6 +175,7 @@ await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500)
 // 📥 Importer : clients depuis CSV et Excel, proposition « ＋ Créer le client », clients trouvés dans les PDF
 await p.click('.side a[href="#/import"]'); await W(p, 400);
 ok((await p.textContent('.main')).includes('Excel (.xlsx) · CSV (.csv) · PDF'), 'page Importer : formats affichés');
+{ const bx = await p.$$eval('.impbox', (x) => x.slice(0, 4).map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })); ok(bx.every((v) => v[0] === bx[0][0] && v[1] === bx[0][1]), 'page Importer : cases alignées, même taille ' + JSON.stringify(bx)); }
 await shot(p, '21-importer');
 await p.setInputFiles('input[data-imp=cli]', D + 'clients.csv'); await p.waitForSelector('.sheet .impl', { timeout: 15000 });
 const cks = await p.$$eval('.sheet tbody [name=ok]', (x) => x.map((c) => c.checked));
@@ -196,6 +197,7 @@ await p.click('.sheet [data-a=go]'); await W(p, 600);
 await p.click('.side a[href="#/docs"]'); await p.fill('#q', 'anna prova'); await W(p, 700);
 ok((await p.textContent('.clicard').catch(() => '')).includes('R-2026-080'), 'client créé depuis les PDF et relié à son rapport');
 await p.click('.side a[href="#/clients"]'); await W(p, 400);
+{ const hb = await p.$$eval('.mhead .btn', (x) => x.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })); ok(hb.length === 3 && hb.every((v) => v[0] === hb[0][0] && v[1] === hb[0][1]), 'page Clients : 3 boutons alignés, même hauteur ' + JSON.stringify(hb)); }
 ok((await p.$$('.cards .card')).length === 4, 'page Clients : 4 clients (1 + CSV + Excel + PDF)');
 await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
 // sync
