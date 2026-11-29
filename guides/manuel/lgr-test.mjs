@@ -91,7 +91,11 @@ await shot(p, '05-docs-preview');
 await p.dblclick('#prev .paper.img img'); await p.waitForSelector('.zoomov'); await W(p, 500); await p.click('.zoomov [data-z=in]'); await W(p, 300);
 await shot(p, '06-zoom'); await p.click('.zoomov [data-z=close]');
 // dossier : relier la facture au devis et au rapport
-await p.click('#prev [data-a=link]'); await p.click('.sheet .pick:has-text("D-2026-090")'); await W(p, 500);
+await p.click('#prev [data-a=link]'); await W(p, 300);
+{ const sg = await p.$$eval('.sheet .picklist.sug .pick', (x) => x.map((e) => e.textContent));
+  ok(sg.length >= 2 && sg.slice(0, 2).some((x) => x.includes('D-2026-090')) && sg.slice(0, 2).some((x) => x.includes('R-2026-077')) && sg[0].includes('même résidence'), 'Relier : ⭐ suggérés = devis et rapport de la même résidence (' + sg.length + ')'); }
+await shot(p, '23-relier-suggeres');
+await p.click('.sheet .pick:has-text("D-2026-090")'); await W(p, 500);
 await p.click('#prev [data-a=link]'); await p.click('.sheet .pick:has-text("R-2026-077")'); await W(p, 500);
 const ch = await p.textContent('#prev .chain');
 ok(/D-2026-090.*R-2026-077.*F-2026-118/.test(ch), 'dossier Dev. → Rap. → Fac. : ' + ch.replace(/\s+/g, ' '));
@@ -199,6 +203,13 @@ ok((await p.textContent('.clicard').catch(() => '')).includes('R-2026-080'), 'cl
 await p.click('.side a[href="#/clients"]'); await W(p, 400);
 { const hb = await p.$$eval('.mhead .btn', (x) => x.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })); ok(hb.length === 3 && hb.every((v) => v[0] === hb[0][0] && v[1] === hb[0][1]), 'page Clients : 3 boutons alignés, même hauteur ' + JSON.stringify(hb)); }
 ok((await p.$$('.cards .card')).length === 4, 'page Clients : 4 clients (1 + CSV + Excel + PDF)');
+await p.click('.side a[href="#/relier"]'); await W(p, 500);
+{ const n0 = await p.$$('.relrow'); const badge = await p.textContent('.side .navc').catch(() => '');
+  ok(n0.length >= 2 && Number(badge) === n0.length, 'À relier : ' + n0.length + ' documents seuls, compteur dans le menu = ' + badge);
+  const row = await p.$('.relrow:has-text("R-2026-080")'); ok(row && /même résidence · \d+ jours/.test(await row.textContent()), 'À relier : rapport R-2026-080 → proposition de la même résidence, date proche');
+  await shot(p, '24-a-relier');
+  await p.click('.relrow:has-text("R-2026-080") [data-a=relok]'); await W(p, 600);
+  ok((await p.$$('.relrow')).length === n0.length - 2, 'À relier : ✓ Relier → les deux sortent de la liste'); }
 await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
 // sync
 await p.click('[href="#/reglages"]'); await p.click('[data-a=enablesync]'); await p.fill('.sheet [name=code]', 'faux'); await p.click('.sheet button:not([type=button])'); await W(p, 800);
