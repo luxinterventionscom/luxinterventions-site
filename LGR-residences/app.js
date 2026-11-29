@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.3.1';
+export const VERSION = '1.4.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -174,7 +174,7 @@ function render() {
   const main = $('#main');
   if (r === 'doc' && id) { SEL = id; main.innerHTML = ''; viewDoc(main, id); $('#prev').innerHTML = ''; return; }
   VIEW = ls.get('lgrView', 'list'); TS = ls.get('lgrTile', 260);
-  const V = { import: viewImport, ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
+  const V = { relier: viewRelier, import: viewImport, ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
   V(main);
   translate(main);
   if ($('[data-th]', main)) loadThumbs(main);
@@ -190,7 +190,7 @@ function side() {
   const cnt = {}; live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
     <div class="brand">LGR<small>Lux Gestion Résidences</small></div>
-    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>
+    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>
     <div class="sec">${esc(t('Mes syndics'))}</div><div class="synlist">${syns.map((x) => `<a class="nav sm${F.syn === x.id && r === 'docs' ? ' on' : ''}" href="#/docs" data-a="fsyn" data-id="${x.id}">${esc(x.nom)} <span class="mut">· ${cnt[x.id] || 0}</span></a>`).join('') || `<div class="mut small pad">${esc(t('Aucun pour l’instant'))}</div>`}</div>
     <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
 }
@@ -649,29 +649,77 @@ function nextDosNo() {
   const y = new Date().getFullYear(), n = Math.max(0, ...live('dos').map((x) => (String(x.no).match(new RegExp('^' + y + '-(\\d+)$')) || [])[1] || 0).map(Number));
   return `${y}-${String(n + 1).padStart(3, '0')}`;
 }
+// 🔗 Relier : propositions (même n° cité, même client, résidence, dates proches, même objet, type manquant)
+const nNo = (s) => norm(s).replace(/[^a-z0-9]/g, '');
+const dayDiff = (a, b) => (a && b ? Math.round((Date.parse(a) - Date.parse(b)) / 864e5) : null);
+const TORD = { dev: 0, rap: 1, fac: 2, ass: 1 };
+const words = (s) => new Set(norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4));
+function linkScore(d, x, present) {
+  let s = 0; const why = [];
+  const cites = (a, b) => { const no = nNo(b.no); return no.length >= 5 && a.txt && nNo(a.txt).includes(no); };
+  if (cites(d, x) || cites(x, d)) { s += 60; why.push(t('même n° cité')); }
+  if (d.cli && x.cli === d.cli) { s += 25; why.push(t('même client')); }
+  if (d.res && x.res === d.res) { s += 10; why.push(t('même résidence')); }
+  const dd = dayDiff(x.date, d.date);
+  if (dd !== null && Math.abs(dd) <= 90) {
+    s += Math.max(0, 15 - Math.abs(dd) / 6);
+    if (TORD[x.type] !== TORD[d.type] && Math.sign(dd) === Math.sign(TORD[x.type] - TORD[d.type])) s += 5;
+    why.push(dd === 0 ? t('même jour') : t(dd < 0 ? '{0} jours avant' : '{0} jours après', Math.abs(dd)));
+  }
+  const wd = words(d.objet), sh = [...words(x.objet)].filter((w) => wd.has(w)).length;
+  if (sh) { s += Math.min(16, sh * 8); why.push(t('même objet')); }
+  if (!present.has(x.type)) s += 8; else if (x.type !== 'ass') s -= 10;
+  return { s, why };
+}
+function suggest(d, list) {
+  const pool = list || [...live('doc'), ...live('ass')];
+  const present = new Set(pool.filter((x) => x.id === d.id || (d.dos && x.dos === d.dos)).map((x) => x.type));
+  return pool.filter((x) => x.id !== d.id && !(d.dos && x.dos === d.dos) && (!d.res || !x.res || x.res === d.res))
+    .map((x) => ({ x, ...linkScore(d, x, present) })).filter((r) => r.s >= 20).sort((a, b) => b.s - a.s);
+}
+function relate(aId, bId) {
+  const o = getAny(bId), me = getAny(aId);
+  const dos = me.dos || o.dos || C.uid();
+  if (o.dos && me.dos && o.dos !== me.dos) [...live('doc'), ...live('ass')].filter((x) => x.dos === o.dos).forEach((x) => { x.dos = dos; put(colOf(x), x); });
+  me.dos = dos; o.dos = dos; if (!me.res && o.res) { me.res = o.res; me.syn = o.syn; } if (!o.res && me.res) { o.res = me.res; o.syn = me.syn; }
+  put(colOf(me), me); put(colOf(o), o);
+  if (!get('dos', dos)) put('dos', { id: dos, no: nextDosNo() });
+  const mem = [...live('doc'), ...live('ass')].filter((x) => x.dos === dos), cl = (mem.find((x) => x.type === 'ass' && x.cli) || mem.find((x) => x.cli) || {}).cli;
+  if (cl) mem.filter((x) => !x.cli).forEach((x) => { x.cli = cl; put(colOf(x), x); }); // le client du dossier passe sur tous ses documents
+}
+const pickBtn = (x, why) => `<button class="pick" data-a="pick" data-id="${x.id}" data-free="${x.dos ? 0 : 1}" data-h="${esc(hay(x).slice(0, 300))}">${tag(x)} <b>${esc(x.no || '—')}</b> <span class="mut small">${dmy(x.date)} · ${esc(resName(x.res))} ${x.objet ? '· ' + esc(x.objet) : ''}</span>${x.dos ? ' 🔗' : ''}${why ? `<div class="why">✨ ${esc(why.join(' · '))}</div>` : ''}</button>`;
 function linkForm(d) {
-  const cands = [...live('doc'), ...live('ass')].filter((x) => x.id !== d.id && (!d.res || x.res === d.res || !x.res)).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 80);
+  const all = [...live('doc'), ...live('ass')];
+  const sug = suggest(d, all).slice(0, 5), sid = new Set(sug.map((r) => r.x.id));
+  const cands = all.filter((x) => x.id !== d.id && !sid.has(x.id) && !(d.dos && x.dos === d.dos) && (!d.res || x.res === d.res || !x.res)).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 80);
   const s = sheet(`<h3>🔗 ${esc(t('Dossier d’intervention'))}</h3><p class="mut small">${esc(t('Reliez ce document au devis, au rapport ou à la facture de la même intervention.'))}</p>
     ${d.dos ? chain(d) + `<button class="btn g" data-a="unlink">✂️ ${esc(t('Retirer ce document du dossier'))}</button>` : ''}
-    <div class="search"><span>🔍</span><input id="lq" placeholder="N°, objet…"></div><div class="picklist">${cands.map((x) => `<button class="pick" data-a="pick" data-id="${x.id}" data-h="${esc(hay(x).slice(0, 300))}">${tag(x)} <b>${esc(x.no || '—')}</b> <span class="mut small">${dmy(x.date)} · ${esc(resName(x.res))} ${x.objet ? '· ' + esc(x.objet) : ''}</span>${x.dos ? ' 🔗' : ''}</button>`).join('') || `<div class="mut">${esc(t('Aucun autre document pour cette résidence.'))}</div>`}</div>
+    ${sug.length ? `<div class="sec">⭐ ${esc(t('Suggérés'))}</div><div class="picklist sug">${sug.map((r) => pickBtn(r.x, r.why)).join('')}</div>` : ''}
+    <div class="row"><div class="search grow"><span>🔍</span><input id="lq" placeholder="N°, objet…"></div><label class="chk"><input type="checkbox" id="lfree" checked> ${esc(t('Seulement non reliés'))}</label></div>
+    <div class="picklist all">${cands.map((x) => pickBtn(x)).join('') || (sug.length ? '' : `<div class="mut">${esc(t('Aucun autre document pour cette résidence.'))}</div>`)}</div>
     <div class="row end"><button class="btn g" data-a="x">${esc(t('Fermer'))}</button></div>`, { wide: true });
-  $('#lq', s).oninput = (e) => { const q = norm(e.target.value); $$('.pick', s).forEach((b) => { b.style.display = !q || b.dataset.h.includes(q) ? '' : 'none'; }); };
+  const flt = () => { const q = norm($('#lq', s).value), fr = $('#lfree', s).checked; $$('.picklist.all .pick', s).forEach((b) => { b.style.display = (!q || b.dataset.h.includes(q)) && (!fr || b.dataset.free === '1') ? '' : 'none'; }); };
+  $('#lq', s).oninput = flt; $('#lfree', s).onchange = flt; flt();
   s.onclick = (e) => {
     const a = e.target.closest('[data-a]'); if (!a) return;
     if (a.dataset.a === 'x') closeSheet();
     if (a.dataset.a === 'unlink') { const r = getAny(d.id); delete r.dos; put(colOf(r), r); closeSheet(); render(); }
     if (a.dataset.a === 'pick') {
-      const o = getAny(a.dataset.id), me = getAny(d.id);
-      const dos = me.dos || o.dos || C.uid();
-      if (o.dos && me.dos && o.dos !== me.dos) [...live('doc'), ...live('ass')].filter((x) => x.dos === o.dos).forEach((x) => { x.dos = dos; put(colOf(x), x); });
-      me.dos = dos; o.dos = dos; if (!me.res && o.res) { me.res = o.res; me.syn = o.syn; }
-      put(colOf(me), me); put(colOf(o), o);
-      if (!get('dos', dos)) put('dos', { id: dos, no: nextDosNo() });
-      const mem = [...live('doc'), ...live('ass')].filter((x) => x.dos === dos), cl = (mem.find((x) => x.type === 'ass' && x.cli) || mem.find((x) => x.cli) || {}).cli;
-      if (cl) mem.filter((x) => !x.cli).forEach((x) => { x.cli = cl; put(colOf(x), x); }); // le client du dossier passe sur tous ses documents
+      relate(d.id, a.dataset.id);
       closeSheet(); toast(t('Relié')); render();
     }
   };
+}
+// 🧩 À relier : les documents seuls, avec la meilleure proposition
+const alone = () => [...live('doc'), ...live('ass')].filter((x) => !x.dos);
+function viewRelier(main) {
+  const all = [...live('doc'), ...live('ass')];
+  const rows = alone().sort((a, b) => (b.date > a.date ? 1 : -1)).map((d) => ({ d, best: suggest(d, all)[0] }));
+  rows.sort((a, b) => (b.best ? b.best.s : -1) - (a.best ? a.best.s : -1));
+  main.innerHTML = `<div class="mhead"><h2>🧩 ${esc(t('À relier'))}</h2></div><p class="mut">${esc(t('Les documents qui ne sont dans aucun dossier, avec la proposition la plus probable. Rien n’est relié sans votre clic.'))}</p>
+  ${rows.length ? `<div class="rellist">${rows.map(({ d, best }) => `<div class="relrow"><div class="reld" data-a="go" data-id="${d.id}">${tag(d)} <b>${esc(d.no || '—')}</b> <span class="mut small">${dmy(d.date)} · ${esc(resName(d.res) || '—')}${d.objet ? ' · ' + esc(d.objet) : ''}</span></div>
+    ${best ? `<div class="relbest">→ ${tag(best.x)} <b>${esc(best.x.no || '—')}</b> <span class="mut small">${dmy(best.x.date)}</span>${best.x.dos ? ' 🔗' : ''}<div class="why">✨ ${esc(best.why.join(' · '))}</div></div><button class="btn sm" data-a="relok" data-id="${d.id}" data-o="${best.x.id}">✓ ${esc(t('Relier'))}</button>` : `<div class="relbest mut small">${esc(t('Aucune proposition'))}</div>`}
+    <button class="btn g sm" data-a="link" data-id="${d.id}">🔗 ${esc(t('Autres…'))}</button></div>`).join('')}</div>` : `<div class="empty">✅ ${esc(t('Tous les documents sont dans un dossier.'))}</div>`}`;
 }
 
 // ── 🛡️ Assurances : prises en charge (PDF) liées au syndic / à la résidence / au client et au dossier d'intervention ──
@@ -1220,6 +1268,7 @@ async function onClick(e) {
     case 'soc': socForm(); break;
     case 'addass': addDocs(null, 'ass'); break;
     case 'scancli': scanClients(); break;
+    case 'relok': relate(id, a.dataset.o); toast(t('Relié')); render(); break;
     case 'tz': setTile(TS + (+a.dataset.v) * (TS < 400 ? 40 : 100)); break;
     case 'view': VIEW = a.dataset.v; ls.set('lgrView', VIEW); render(); break;
     case 'big': SEL = id; $$('.tile.sel').forEach((x) => x.classList.remove('sel')); a.classList.add('sel'); openBig(id); break;
