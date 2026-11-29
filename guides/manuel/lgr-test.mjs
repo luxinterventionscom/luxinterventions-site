@@ -14,6 +14,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript',
   mk(['# DEVIS', 'Devis n° D-2026-090', 'Date : 28/10/2026', 'Résidence Les Tilleuls', 'Remplacement du cylindre', 'Montant total : 1 240,00 €'], 'devis-D-2026-090.pdf');
   mk(['# RAPPORT D’INTERVENTION', 'Rapport n° R-2026-077', 'Date : 10/11/2026', 'Résidence Les Tilleuls', 'Travaux terminés, cylindre remplacé.'], 'rapport-R-2026-077.pdf');
   mk(['# FACTURE', 'Facture n° F-2026-117', 'Date : 08/11/2026', 'Le Belvédère', 'Débouchage colonne', 'Total : 685,50 €'], 'facture-F-2026-117.pdf');
+  mk(['# FOYER ASSURANCES', 'Prise en charge', 'Sinistre n° S-2026-4455', 'Police n° P-778899', 'Luxembourg, le 18/11/2026', 'Date du sinistre : 02/11/2026', 'Résidence Les Tilleuls — client : Copropriété Tilleuls', 'Dégât des eaux', 'Montant pris en charge : 1 100,00 €', 'Franchise : 140,00 €'], 'foyer-S-2026-4455.pdf');
   writeFileSync(D + 'devis-excel.xlsx', Buffer.from('PK essai')); copyFileSync(R + '/LGR-residences/icons/lgr-192.png', D + 'logo.png'); console.log('captures :', D + 'shots'); }
 const PASS = 'Une phrase assez longue 2026';
 let fails = 0; const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
@@ -110,12 +111,42 @@ const pdf = await readFile(await dl.path()); ok(pdf.slice(0, 5).toString() === '
 await (async () => { const { writeFileSync } = await import('node:fs'); writeFileSync(D + 'shots/recap.pdf', pdf); })();
 dl = await Promise.all([p.waitForEvent('download'), p.click('[data-a=rxls]')]).then(([d]) => d);
 const xl = await readFile(await dl.path()); ok(xl.slice(0, 2).toString() === 'PK', 'Excel du récap (' + dl.suggestedFilename() + ')');
+// 🛡️ assurances : client, prise en charge (PDF lu), lien au dossier, filtres, export
+await p.click('.side a[href="#/ass"]'); await p.waitForSelector('.welcome');
+await p.click('.welcome [data-a=newcli]'); await p.fill('.sheet [name=nom]', 'Copropriété Tilleuls'); await p.click('.sheet label.chip:has-text("Copropriété")'); await p.selectOption('.sheet [name=res]', { label: 'Résidence Les Tilleuls' }); await p.click('.sheet button:not([type=button])'); await W(p, 500);
+await p.click('.bar [data-a=addass]'); await p.setInputFiles('.sheet input[type=file]', D + 'foyer-S-2026-4455.pdf');
+await p.waitForSelector('.sheet form[data-f=ass]', { timeout: 20000 }); await W(p, 600);
+const va = async (n) => p.$eval(`.sheet [name=${n}]`, (e) => e.value);
+ok(await va('cie') === 'Foyer' && await va('no') === 'S-2026-4455' && await va('police') === 'P-778899', 'assurance : compagnie, n° de sinistre et police lus dans le PDF (' + [await va('cie'), await va('no'), await va('police')].join(' · ') + ')');
+ok(await va('date') === '2026-11-18' && await va('dateSin') === '2026-11-02' && await va('montant') === '1100' && await va('franchise') === '140', 'assurance : dates, montant pris en charge et franchise (' + [await va('date'), await va('dateSin'), await va('montant'), await va('franchise')].join(' · ') + ')');
+ok((await p.$eval('.sheet [name=res]', (e) => e.selectedOptions[0].text)) === 'Résidence Les Tilleuls' && (await p.$eval('.sheet [name=cli]', (e) => e.selectedOptions[0].text)) === 'Copropriété Tilleuls', 'assurance : résidence et client trouvés');
+await shot(p, '14-assurance-form');
+await p.fill('.sheet [name=objet]', 'Dégât des eaux'); await p.click('.sheet button:not([type=button])'); await W(p, 1200);
+ok((await p.$$('table.docs tbody tr')).length === 1 && N(await p.textContent('.bar')).includes('1 100,00'), 'assurance : 1 prise en charge, 1 100,00 € pris en charge');
+await p.click('table.docs tbody tr:has-text("S-2026-4455")'); await p.waitForSelector('#prev .paper.img img', { timeout: 20000 }); await W(p, 600);
+await p.click('#prev [data-a=link]'); await p.click('.sheet .pick:has-text("F-2026-118")'); await W(p, 600);
+const ch2 = (await p.textContent('#prev .chain')).replace(/\s+/g, ' ');
+ok(/D-2026-090.*R-2026-077.*F-2026-118.*S-2026-4455/.test(ch2), 'dossier Dev. → Rap. → Fac. → Ass. : ' + ch2);
+await p.click('#prev .stbtns [data-v=acceptee]'); await W(p, 500);
+ok((await p.textContent('table.docs tr:has-text("S-2026-4455")')).includes('Acceptée'), 'assurance : état « Acceptée »');
+await shot(p, '15-assurances');
+await p.selectOption('.chips [name=cie]', 'Foyer'); await W(p, 400);
+ok((await p.$$('table.docs tbody tr')).length === 1, 'filtre compagnie Foyer');
+dl = await Promise.all([p.waitForEvent('download'), p.click('[data-a=apdf]')]).then(([d]) => d);
+const apdf = await readFile(await dl.path()); ok(apdf.slice(0, 5).toString() === '%PDF-', 'PDF des prises en charge (' + dl.suggestedFilename() + ')');
+(await import('node:fs')).writeFileSync(D + 'shots/assurances.pdf', apdf);
+dl = await Promise.all([p.waitForEvent('download'), p.click('[data-a=axls]')]).then(([d]) => d);
+ok((await readFile(await dl.path())).slice(0, 2).toString() === 'PK', 'Excel des prises en charge');
+await p.click('a[href="#/clients"]'); await W(p, 500); ok((await p.textContent('.main')).includes('Copropriété Tilleuls') && N(await p.textContent('.main')).includes('1 100,00'), 'page Clients : client et total pris en charge');
+await shot(p, '16-clients');
+await p.click('.side a[href="#/dossiers"]'); await W(p, 400); ok((await p.textContent('.main')).includes('Foyer'), 'Dossiers : l’assurance apparaît dans le dossier');
+await p.click('.side a[href="#/docs"]'); await W(p, 400);
 // sync
 await p.click('[href="#/reglages"]'); await p.click('[data-a=enablesync]'); await p.fill('.sheet [name=code]', 'faux'); await p.click('.sheet button:not([type=button])'); await W(p, 800);
 ok((await p.textContent('.sheet .err')).includes('incorrect'), 'mauvais code refusé');
 await p.fill('.sheet [name=code]', 'code-lgr-prova'); await p.click('.sheet button:not([type=button])'); await p.waitForSelector('.sheet', { state: 'detached', timeout: 30000 }); await W(p, 1500);
 const keys = [...store.keys()].filter((k) => k.startsWith('lgr/'));
-ok(keys.includes('lgr/meta.json') && keys.includes('lgr/data.bin') && keys.filter((k) => k.startsWith('lgr/f/')).length === 5, 'serveur : méta + données + 5 fichiers (' + keys.length + ')');
+ok(keys.includes('lgr/meta.json') && keys.includes('lgr/data.bin') && keys.filter((k) => k.startsWith('lgr/f/')).length === 6, 'serveur : méta + données + 6 fichiers (' + keys.length + ')');
 const raw = Buffer.from(store.get('lgr/data.bin').b).toString('latin1');
 ok(!/Tilleuls|Alpha|F-2026/.test(raw), 'données illisibles sur le serveur (chiffrées)');
 ok((await p.textContent('.syncb')).includes('Synchronisé'), 'badge : Synchronisé');
@@ -128,6 +159,7 @@ await q.goto(U); await q.waitForSelector('[data-a=have]'); await q.click('[data-
 ok((await q.textContent('.err')).includes('incorrecte'), 'iPhone : mauvaise clé refusée');
 await q.fill('[name=p]', PASS); await q.click('form button'); await q.waitForSelector('#tabs a', { timeout: 30000 }); await W(q, 2500);
 ok((await q.$$('table.docs tbody tr')).length === 5, 'iPhone : 5 documents arrivés du serveur');
+await q.click('#tabs a[href="#/ass"]'); await W(q, 600); ok((await q.$$('table.docs tbody tr')).length === 1, 'iPhone : la prise en charge est arrivée'); await shot(q, '17-iphone-assurances'); await q.click('#tabs a[href="#/docs"]'); await W(q, 400);
 await shot(q, '10-iphone-docs');
 await q.fill('#q', 'Tilleuls'); await W(q, 600); await shot(q, '11-iphone-search');
 await q.click('table.docs tbody tr:has-text("F-2026-118")'); await q.waitForSelector('.docpage .paper.img img', { timeout: 20000 }); await W(q, 600);
