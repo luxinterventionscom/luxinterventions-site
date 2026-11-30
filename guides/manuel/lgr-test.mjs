@@ -167,6 +167,8 @@ const w3 = await p.$eval('.tiles .tile', (e) => e.getBoundingClientRect().width)
 ok(w2 > w1 && w3 > gw * 0.9, 'barre de zoom : plus grand → moins par ligne, jusqu’à un seul (' + [w1, w2, w3, gw].map(Math.round).join(' / ') + ')');
 await p.$eval('#tsize', (e) => { e.value = 260; e.dispatchEvent(new Event('input', { bubbles: true })); }); await W(p, 300);
 await shot(p, '19-vignettes');
+await p.click('.tiles .tile .xdel'); await p.waitForSelector('.sheet [data-a=no]'); ok(!(await p.$('.zoomov')), 'vignette : ✕ en haut à droite demande la corbeille (sans ouvrir le document)'); await p.click('.sheet [data-a=no]'); await W(p, 300);
+ok((await p.$$('.tiles .tile')).length === 6, 'vignette : « Annuler » → rien n’est effacé');
 await p.click('.tiles .tile'); await p.waitForSelector('.zoomov .znav', { timeout: 20000 }); await W(p, 800);
 const l1 = await p.textContent('.zoomov .ztitle'); await p.keyboard.press('ArrowRight'); await W(p, 1500); const l2 = await p.textContent('.zoomov .ztitle');
 ok(l1 !== l2 && /\d+ \/ 6/.test(await p.textContent('.zoomov .zpos')), 'grand affichage : étiquette + flèche → document suivant (' + (await p.textContent('.zoomov .zpos')) + ')');
@@ -264,7 +266,7 @@ ok((await r.textContent('.side')).includes('Impostazioni') && (await r.textConte
 await p.click('[href="#/reglages"]'); await p.click('[data-a=lock]'); await p.waitForSelector('[data-f=unlock]'); await p.fill('[name=p]', PASS); await p.click('form button'); await p.waitForSelector('.side', { timeout: 30000 }); await W(p, 800);
 ok((await p.$$('table.docs tbody tr')).length === 7, 'verrouiller puis rouvrir');
 // corbeille
-await p.click('table.docs tbody tr:has-text("D-2026-131")'); await p.click('#prev [data-a=del]'); await p.click('.sheet [data-a=yes]'); await W(p, 500);
+await p.click('table.docs tbody tr:has-text("D-2026-131") .xdel'); await p.click('.sheet [data-a=yes]'); await W(p, 500);
 ok((await p.$$('table.docs tbody tr')).length === 6, 'mis à la corbeille');
 await p.goto(U + '#/corbeille'); await W(p, 1500); await p.click('[data-a=restore]'); await W(p, 400); await p.click('[href="#/reglages"]'); await p.click('[href="#/docs"]').catch(() => {}); await p.goto(U + '#/docs'); await W(p, 800);
 ok((await p.$$('table.docs tbody tr')).length === 7, 'restauré depuis la corbeille');

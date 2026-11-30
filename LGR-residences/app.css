@@ -233,3 +233,10 @@ body.gridview #app { grid-template-columns: 236px 1fr; } body.gridview .prev { d
 .reld { cursor: pointer; }
 @media (max-width: 800px) { .relrow { grid-template-columns: 1fr auto; } .relrow .reld, .relrow .relbest { grid-column: 1 / -1; } }
 .dupwarn { background: rgba(255, 190, 60, .12); border: 1px solid rgba(255, 190, 60, .5); border-radius: 10px; padding: 8px 10px; margin-top: 10px; font-size: 13px; } .dupwarn .row { margin-top: 8px; } .card .dupwarn { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+/* ✕ en haut à droite : mettre à la corbeille */
+.xdel { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-size: 13px; font-weight: 700; color: var(--m); background: var(--c); border: 1px solid var(--l); cursor: pointer; line-height: 1; }
+.xdel:hover { background: var(--bad); border-color: var(--bad); color: #fff; }
+.tile { position: relative; } .tile .xdel { position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(255, 255, 255, .92); color: #333; border-color: rgba(0, 0, 0, .15); }
+.tile .xdel:hover { background: var(--bad); color: #fff; }
+table.docs .xc { width: 34px; text-align: right; padding-left: 0; }
+@media (max-width: 760px) { .docs tbody tr { grid-template-columns: auto 1fr auto auto; } .docs td.xc { grid-row: 1; grid-column: 4; width: auto; padding: 0; } .docs td:nth-child(6) { grid-column: 3 / -1; } }
