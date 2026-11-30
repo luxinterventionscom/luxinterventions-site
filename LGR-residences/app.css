@@ -132,7 +132,7 @@ dl.info { display: grid; grid-template-columns: 92px 1fr; gap: 6px 10px; font-si
 .sheetbg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .sheet { width: 100%; max-width: 480px; max-height: 92vh; overflow: auto; background: var(--sheet); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--l); border-radius: 18px; padding: 20px; box-shadow: var(--sh); }
 .sheet.wide { max-width: 860px; }
-.askmsg { font-size: 15px; margin: 4px 0 8px; }
+.askmsg { font-size: 15px; margin: 4px 0 8px; white-space: pre-line; line-height: 1.5; }
 .dform { display: grid; grid-template-columns: 240px 1fr; gap: 18px; align-items: start; } .dform:has(> form:only-child) { grid-template-columns: 1fr; }
 .thumb { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,.25); } .thumb img { width: 100%; display: block; } .thumb.file { color: #333; text-align: center; padding: 40px 10px; font-size: 40px; } .thumb.file small { font-size: 12px; word-break: break-all; }
 .typepick { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .typepick .chip { margin: 0; cursor: pointer; font-size: 13px; color: var(--t); } .typepick .chip small { color: var(--m); font-size: 11px; } .typepick .chip.on small { color: inherit; opacity: .75; }

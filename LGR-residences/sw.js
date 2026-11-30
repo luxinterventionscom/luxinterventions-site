@@ -1,7 +1,7 @@
 // LGR · Lux Gestion Résidences : l'app s'ouvre même sans réseau (les documents déjà vus sont dans le coffre de l'appareil).
-const CACHE = 'lgr-v1.4.3';
+const CACHE = 'lgr-v1.4.4';
 const B = '/LGR-residences/';
-const SHELL = [B, B + 'app.js?v=1.4.3', B + 'app.css?v=1.4.3', B + 'core.js', B + 'viewer.js', B + 'i18n.js', B + 'manifest.webmanifest', B + 'icons/lgr-192.png', B + 'icons/lgr-180.png', B + 'icons/lgr-32.png', B + 'icons/recap-96.webp', B + 'icons/recap-320.webp',
+const SHELL = [B, B + 'app.js?v=1.4.4', B + 'app.css?v=1.4.4', B + 'core.js', B + 'viewer.js', B + 'i18n.js', B + 'manifest.webmanifest', B + 'icons/lgr-192.png', B + 'icons/lgr-180.png', B + 'icons/lgr-32.png', B + 'icons/recap-96.webp', B + 'icons/recap-320.webp',
   B + 'vendor/pdf.min.mjs', B + 'vendor/pdf.worker.min.mjs', '/ares/crypto.js', '/ares/xlsx.js', '/ares/pdfmini.js', '/assets/fonts/fonts.css'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

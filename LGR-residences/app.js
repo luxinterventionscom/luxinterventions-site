@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.4.3';
+export const VERSION = '1.4.4';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -46,6 +46,24 @@ const synName = (id) => (get('syn', id) || {}).nom || '';
 const resName = (id) => (get('res', id) || {}).nom || '';
 const cliName = (id) => (get('cli', id) || {}).nom || '';
 const dosNo = (id) => (id && (get('dos', id) || {}).no) || '';
+// avertissement : dire exactement ce qui part à la corbeille et ce qui y est relié (rien d'autre n'est effacé)
+const RESTORE_TXT = 'Vous pourrez le restaurer depuis la corbeille.';
+function docDelMsg(d) {
+  return [t('Mettre ce document à la corbeille ?'), [docTitle(d), dmy(d.date), resName(d.res), d.montant != null ? money(d.montant) : ''].filter(Boolean).join(' · '),
+    d.dos ? t('Il fait partie du dossier {0}.', dosNo(d.dos) || '—') : '', t(RESTORE_TXT)].filter(Boolean).join('\n');
+}
+function entDelMsg(c, r) {
+  const all = [...live('doc'), ...live('ass')];
+  const docs = all.filter((x) => (c === 'syn' ? x.syn : c === 'res' ? x.res : x.cli) === r.id);
+  const nDoc = docs.filter((x) => x.type !== 'ass').length, nAss = docs.length - nDoc;
+  const nRes = c === 'syn' ? live('res').filter((x) => x.syn === r.id).length : 0;
+  const nCli = c === 'res' ? live('cli').filter((x) => x.res === r.id).length : c === 'syn' ? live('cli').filter((x) => x.res && (get('res', x.res) || {}).syn === r.id).length : 0;
+  const parts = [nRes && t('{0} résidence(s)', nRes), nDoc && t('{0} document(s)', nDoc), nAss && t('{0} prise(s) en charge', nAss), nCli && t('{0} client(s)', nCli)].filter(Boolean);
+  const what = { syn: 'Mettre à la corbeille le syndic / la gérance « {0} » ?', res: 'Mettre à la corbeille la résidence « {0} » ?', cli: 'Mettre à la corbeille le client « {0} » ?' }[c];
+  const sub = c === 'res' ? synName(r.syn) : c === 'cli' ? resName(r.res) : '';
+  return [t(what, r.nom), sub ? (c === 'res' ? '🏢 ' : '🏠 ') + sub : '', parts.length ? '⚠️ ' + t('Lié à : {0}.', parts.join(' · ')) : '',
+    parts.length ? t('Ces éléments restent dans LGR (rien n’est effacé) ; vous pourrez tout restaurer depuis la corbeille.') : t(RESTORE_TXT)].filter(Boolean).join('\n');
+}
 const getAny = (id) => get('doc', id) || get('ass', id);
 const colOf = (d) => (d && d.type === 'ass' ? 'ass' : 'doc');
 const resAddr = (r) => r ? [[r.rue, r.num].filter(Boolean).join(' '), [r.cp, r.ville].filter(Boolean).join(' '), r.pays && r.pays !== 'Luxembourg' ? r.pays : ''].filter(Boolean).join(', ') : '';
@@ -617,7 +635,7 @@ function viewSyndics(main) {
   main.innerHTML = `<div class="mhead"><h2>${esc(t('Syndics & gérances'))}</h2><button class="btn" data-a="newsyn">＋ ${esc(t('Ajouter'))}</button></div>
   ${list.length ? `<div class="cards">${list.map((s) => {
     const ds = docs.filter((d) => d.syn === s.id), tot = totals(ds), rs = live('res').filter((r) => r.syn === s.id);
-    return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(SYN_TYPES[s.type] || 'Syndic'))}</span> <b class="cname">${esc(s.nom)}</b></div><button class="btn g sm" data-a="editsyn" data-id="${s.id}">✏️</button></div>
+    return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(SYN_TYPES[s.type] || 'Syndic'))}</span> <b class="cname">${esc(s.nom)}</b></div><span class="row"><button class="btn g sm" data-a="editsyn" data-id="${s.id}">✏️</button><button class="xdel" data-a="delent" data-c="syn" data-id="${s.id}" data-tt="Mettre à la corbeille">✕</button></span></div>
       <div class="mut small">${esc([s.contact, s.email, s.tel].filter(Boolean).join(' · '))}</div>
       <div class="kpis"><span><b>${rs.length}</b> ${esc(t('résidences'))}</span><span><b>${ds.length}</b> ${esc(t('documents'))}</span><span class="warn"><b>${money(tot.apayer)}</b> ${esc(t('à payer'))}</span></div>
       <div class="row wrap">${rs.map((r) => `<button class="chip" data-a="fres" data-id="${r.id}">🏠 ${esc(r.nom)}</button>`).join('')}<button class="chip" data-a="newres" data-syn="${s.id}">＋ ${esc(t('Résidence'))}</button></div>
@@ -634,7 +652,7 @@ function viewResidences(main) {
   <div class="search"><span>🔍</span><input id="rq" type="search" placeholder="Nom, rue, ville…" value="${esc(F.rq || '')}"></div>
   ${groups.length ? groups.map((g) => `<h4 class="grp">🏢 ${esc(g.s.nom)}</h4><div class="cards">${g.rs.map((r) => {
     const ds = docs.filter((d) => d.res === r.id);
-    return `<div class="card"><div class="row between"><b class="cname">🏠 ${esc(r.nom)}</b><button class="btn g sm" data-a="editres" data-id="${r.id}">✏️</button></div><div class="mut small">${esc(resAddr(r))}</div>
+    return `<div class="card"><div class="row between"><b class="cname">🏠 ${esc(r.nom)}</b><span class="row"><button class="btn g sm" data-a="editres" data-id="${r.id}">✏️</button><button class="xdel" data-a="delent" data-c="res" data-id="${r.id}" data-tt="Mettre à la corbeille">✕</button></span></div><div class="mut small">${esc(resAddr(r))}</div>
       <div class="kpis"><span><b>${ds.filter((d) => d.type === 'dev').length}</b> ${esc(t('Dev.'))}</span><span><b>${ds.filter((d) => d.type === 'rap').length}</b> ${esc(t('Rap.'))}</span><span><b>${ds.filter((d) => d.type === 'fac').length}</b> ${esc(t('Fac.'))}</span></div>
       <div class="row"><button class="btn g sm" data-a="fres" data-id="${r.id}">🗂️ ${esc(t('Documents'))}</button><button class="btn g sm" data-a="adddoc" data-res="${r.id}">＋ ${esc(t('Document'))}</button></div></div>`;
   }).join('')}</div>`).join('') : `<div class="empty">${esc(t('Aucune résidence pour l’instant.'))}</div>`}`;
@@ -931,7 +949,7 @@ function viewClients(main) {
   const ass = live('ass');
   const list = live('cli').sort((a, b) => a.nom.localeCompare(b.nom));
   main.innerHTML = `<div class="mhead"><h2>👤 ${esc(t('Clients'))}</h2><span class="grow"></span><label class="btn g">📥 ${esc(t('Importer (Excel, CSV, PDF)'))}<input type="file" hidden accept=".xlsx,.csv,.txt,.pdf" id="impcli"></label><button class="btn g" data-a="scancli">🔎 ${esc(t('Trouver dans les PDF'))}</button><button class="btn" data-a="newcli">＋ ${esc(t('Client'))}</button></div>
-  ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button></div>${dupsOf(c).length ? `<div class="dupwarn small">⚠️ ${esc(t('Doublon possible'))} <button class="btn sm" data-a="mergecli" data-id="${c.id}">🔀 ${esc(t('Fusionner'))}</button></div>` : ''}
+  ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><span class="row"><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button><button class="xdel" data-a="delent" data-c="cli" data-id="${c.id}" data-tt="Mettre à la corbeille">✕</button></span></div>${dupsOf(c).length ? `<div class="dupwarn small">⚠️ ${esc(t('Doublon possible'))} <button class="btn sm" data-a="mergecli" data-id="${c.id}">🔀 ${esc(t('Fusionner'))}</button></div>` : ''}
     <div class="mut small">${esc([resName(c.res), c.tel, c.email].filter(Boolean).join(' · '))}</div>
     <div class="kpis"><span><b>${l.length}</b> ${esc(t('prise(s) en charge'))}</span><span><b>${money(tot.pris)}</b> ${esc(t('pris en charge'))}</span></div>
     <div class="row"><button class="btn g sm" data-a="acli" data-id="${c.id}">🛡️ ${esc(t('Prises en charge'))}</button>${c.email ? `<a class="btn g sm" href="mailto:${esc(c.email)}">✉️</a>` : ''}${c.tel ? `<a class="btn g sm" href="tel:${esc(c.tel)}">📞</a>` : ''}</div></div>`; }).join('')}</div>`
@@ -1316,7 +1334,8 @@ async function onClick(e) {
     case 'edit': { const d = getAny(id); if (d.type === 'ass') assForm({ ...d }); else docForm({ ...d }); break; }
     case 'link': linkForm(getAny(id)); break;
     case 'setst': { const d = getAny(id); d.st = a.dataset.v; if (d.type === 'fac' || d.type === 'ass') d.payeLe = d.st === 'payee' ? (d.payeLe || today()) : ''; put(colOf(d), d); break; }
-    case 'del': if (await ask('Mettre ce document à la corbeille ? (vous pourrez le restaurer)', { ok: 'Mettre à la corbeille', danger: true })) { trash(colOf(getAny(id)), id); SEL = ''; if (route()[0] === 'doc') location.hash = '#/docs'; toast(t('Dans la corbeille')); } break;
+    case 'delent': { const r = get(a.dataset.c, id); if (r && await ask(entDelMsg(a.dataset.c, r), { ok: 'Mettre à la corbeille', danger: true })) { trash(a.dataset.c, id); toast(t('Dans la corbeille')); render(); } } break;
+    case 'del': if (await ask(docDelMsg(getAny(id)), { ok: 'Mettre à la corbeille', danger: true })) { trash(colOf(getAny(id)), id); SEL = ''; if (route()[0] === 'doc') location.hash = '#/docs'; toast(t('Dans la corbeille')); } break;
     case 'restore': restore(a.dataset.c, id); toast(t('Restauré')); break;
     case 'dprint': printDoc(getAny(id)).catch(() => toast(t('Fichier indisponible pour l’instant (hors ligne ?).'))); break;
     case 'ddl': { const d = getAny(id); try { download(await docBlob(d), fileName(d)); } catch { toast(t('Fichier indisponible pour l’instant (hors ligne ?).')); } break; }
