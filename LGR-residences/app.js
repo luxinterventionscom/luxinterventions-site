@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.5.1';
+export const VERSION = '1.5.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -206,12 +206,9 @@ function side() {
   const s = S.db.soc || {}, el = $('.side'); if (!el) return;
   const r = route()[0];
   const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') || (k === 'dossiers' && r === 'dossier') ? ' on' : ''}" href="#/${k}">`;
-  const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom));
-  const cnt = {}; live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
     <div class="brand">LGR<small>Lux Gestion Résidences</small></div>
     ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>
-    <div class="sec">${esc(t('Mes syndics'))}</div><div class="synlist">${syns.map((x) => `<a class="nav sm${F.syn === x.id && r === 'docs' ? ' on' : ''}" href="#/docs" data-a="fsyn" data-id="${x.id}">${esc(x.nom)} <span class="mut">· ${cnt[x.id] || 0}</span></a>`).join('') || `<div class="mut small pad">${esc(t('Aucun pour l’instant'))}</div>`}</div>
     <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
 }
 function syncBadge() {
