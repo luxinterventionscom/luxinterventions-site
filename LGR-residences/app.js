@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.6.2';
+export const VERSION = '1.6.3';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -208,7 +208,7 @@ function side() {
   const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') || (k === 'dossiers' && r === 'dossier') ? ' on' : ''}" href="#/${k}">`;
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
     <div class="brand">LGR<small>Lux Gestion Résidences</small></div>
-    ${n('docs')}<img class="navimg" src="./icons/docs-96.webp" alt=""> ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>${n('stats')}<img class="navimg" src="./icons/stats-96.webp" alt=""> ${esc(t('Statistiques'))}</a>
+    ${n('docs')}<img class="navimg" src="./icons/docs-96.webp" alt=""> ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}<img class="navimg" src="./icons/res-96.webp" alt=""> ${esc(t('Résidences'))}</a>${n('dossiers')}<img class="navimg" src="./icons/dos-96.webp" alt=""> ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}<img class="navimg" src="./icons/ass-96.webp" alt=""> ${esc(t('Assurances'))}</a>${n('clients')}<img class="navimg" src="./icons/cli-96.webp" alt=""> ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>${n('stats')}<img class="navimg" src="./icons/stats-96.webp" alt=""> ${esc(t('Statistiques'))}</a>
     ${(() => { const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom)), cnt = {}, shut = !!ls.get('lgrSynShut', false); live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
       return `<button class="sec secbtn" data-a="togsyn" aria-expanded="${!shut}"><span class="car">${shut ? '▸' : '▾'}</span> ${esc(t('Mes syndics'))} <span class="mut">· ${syns.length}</span></button>${shut ? '' : `<div class="synlist">${syns.map((x) => `<a class="nav sm${F.syn === x.id && r === 'docs' ? ' on' : ''}" href="#/docs" data-a="fsyn" data-id="${x.id}">${esc(x.nom)} <span class="mut">· ${cnt[x.id] || 0}</span></a>`).join('') || `<div class="mut small pad">${esc(t('Aucun pour l’instant'))}</div>`}</div>`}`; })()}
     <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
@@ -225,7 +225,7 @@ function syncBadge() {
 }
 function tabs() {
   const r = route()[0], el = $('#tabs');
-  const T = [['docs', '<img class="tabimg" src="./icons/docs-96.webp" alt="">', 'Documents'], ['syndics', '🏢', 'Syndics'], ['residences', '🏠', 'Résidences'], ['ass', '🛡️', 'Assur.'], ['recap', '<img class="tabimg" src="./icons/recap-96.webp" alt="">', 'Récap.'], ['reglages', '⚙️', 'Réglages']];
+  const T = [['docs', '<img class="tabimg" src="./icons/docs-96.webp" alt="">', 'Documents'], ['syndics', '🏢', 'Syndics'], ['residences', '<img class="tabimg" src="./icons/res-96.webp" alt="">', 'Résidences'], ['ass', '<img class="tabimg" src="./icons/ass-96.webp" alt="">', 'Assur.'], ['recap', '<img class="tabimg" src="./icons/recap-96.webp" alt="">', 'Récap.'], ['reglages', '⚙️', 'Réglages']];
   el.innerHTML = T.map(([k, i, l]) => `<a href="#/${k}" class="${r === k || (k === 'docs' && r === 'doc') || (k === 'ass' && r === 'clients') ? 'on' : ''}"><span>${i}</span>${esc(t(l))}</a>`).join('');
 }
 
@@ -297,7 +297,7 @@ function viewDocs(main) {
   const none = !live('doc').length;
   const nq = norm(F.q).trim();
   const clis = F.cli ? [get('cli', F.cli)].filter(Boolean) : nq.length >= 3 ? live('cli').filter((c) => nq.split(/\s+/).every((w) => norm(c.nom + ' ' + resName(c.res)).includes(w))).slice(0, 3) : [];
-  main.innerHTML = `<div class="mhead"><img class="recapav sm" src="./icons/docs-320.webp" alt=""><h2>${esc(t('Documents'))}</h2><span class="mut small">${esc(perLabel(F))}</span><span class="grow"></span>
+  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/docs-320.webp" alt=""><h2>${esc(t('Documents'))}</h2><span class="mut small">${esc(perLabel(F))}</span><span class="grow"></span>
     <span class="row viewsw"><button class="chip${VIEW === 'list' ? ' on' : ''}" data-a="view" data-v="list">☰ ${esc(t('Liste'))}</button><button class="chip${VIEW === 'grid' ? ' on' : ''}" data-a="view" data-v="grid">▦ ${esc(t('Vignettes'))}</button></span></div>
   <div class="search"><span>🔍</span><input id="q" type="search" placeholder="Rechercher : client, n°, n° de dossier, résidence, syndic, assurance, mot du document…" value="${esc(F.q)}" autocomplete="off"></div>
   ${filterBar(F)}
@@ -648,7 +648,7 @@ function viewResidences(main) {
   const res = live('res');
   const q = norm(F.rq || '');
   const groups = [...syns, { id: '', nom: t('Sans syndic') }].map((s) => ({ s, rs: res.filter((r) => (r.syn || '') === s.id && (!q || norm(r.nom + ' ' + resAddr(r)).includes(q))).sort((a, b) => a.nom.localeCompare(b.nom)) })).filter((g) => g.rs.length);
-  main.innerHTML = `<div class="mhead"><h2>${esc(t('Résidences'))}</h2><button class="btn" data-a="newres">＋ ${esc(t('Ajouter'))}</button></div>
+  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/res-320.webp" alt=""><h2>${esc(t('Résidences'))}</h2><button class="btn" data-a="newres">＋ ${esc(t('Ajouter'))}</button></div>
   <div class="search"><span>🔍</span><input id="rq" type="search" placeholder="Nom, rue, ville…" value="${esc(F.rq || '')}"></div>
   ${groups.length ? groups.map((g) => `<h4 class="grp">🏢 ${esc(g.s.nom)}</h4><div class="cards">${g.rs.map((r) => {
     const ds = docs.filter((d) => d.res === r.id);
@@ -663,7 +663,7 @@ function viewDossiers(main) {
   live('dos').forEach((D) => { if (!by[D.id] && (dosPhotos(D).length || D.res || D.objet)) by[D.id] = []; });
   const last = (id) => [...by[id].map((x) => x.date), (get('dos', id) || {}).created || ''].sort().at(-1) || '';
   const ids = Object.keys(by).sort((a, b) => (last(b) > last(a) ? 1 : -1));
-  main.innerHTML = `<div class="mhead"><h2>${esc(t('Dossiers d’intervention'))}</h2><span class="grow"></span><button class="btn" data-a="dosnew" data-res="${esc(F.res || '')}">📷 ${esc(t('Nouveau dossier (photos de réparation)'))}</button></div><p class="mut">${esc(t('Un dossier réunit les photos de la réparation, le devis, le rapport, la facture et la réponse de l’assurance. Numéro : LGR-DOS-année-n°.'))}</p>
+  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/dos-320.webp" alt=""><h2>${esc(t('Dossiers d’intervention'))}</h2><span class="grow"></span><button class="btn" data-a="dosnew" data-res="${esc(F.res || '')}">📷 ${esc(t('Nouveau dossier (photos de réparation)'))}</button></div><p class="mut">${esc(t('Un dossier réunit les photos de la réparation, le devis, le rapport, la facture et la réponse de l’assurance. Numéro : LGR-DOS-année-n°.'))}</p>
   ${ids.length ? `<div class="cards">${ids.map((id) => { const I = dosInfo(id), l = by[id].sort((a, b) => O[a.type] - O[b.type]), f = l.find((x) => x.type === 'fac'), nph = dosPhotos(I.D).length;
     return `<div class="card"><div class="row between"><b class="cname">🔗 ${esc(dosNo(id) || '—')}</b><button class="btn g sm" data-a="dosopen" data-id="${id}">📂 ${esc(t('Ouvrir'))}</button></div><div><b>🏠 ${esc(resName(I.res) || '—')}</b></div><div class="mut small">${esc([cliName(I.cli), synName(I.syn), I.objet].filter(Boolean).join(' · '))}</div>
     ${l.length ? `<div class="chain">${l.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>` : ''}
@@ -1163,7 +1163,7 @@ function assFilterBar(f) {
 }
 function viewAss(main) {
   const list = filterAss(AF), tot = assTotals(list);
-  main.innerHTML = `<div class="mhead"><h2>🛡️ ${esc(t('Assurances'))}</h2><span class="mut small">${esc(perLabel(AF))}</span><a class="btn g" href="#/clients">👤 ${esc(t('Clients'))}</a></div>
+  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/ass-320.webp" alt=""><h2>${esc(t('Assurances'))}</h2><span class="mut small">${esc(perLabel(AF))}</span><a class="btn g" href="#/clients">👤 ${esc(t('Clients'))}</a></div>
   <p class="mut small" style="margin:0 0 10px">${esc(t('Les prises en charge des assurances (PDF), liées au syndic, à la résidence, au client et au dossier d’intervention.'))}</p>
   <div class="search"><span>🔍</span><input id="aq" type="search" placeholder="Rechercher : compagnie, n° de sinistre, client, résidence…" value="${esc(AF.q)}" autocomplete="off"></div>
   ${assFilterBar(AF)}
@@ -1245,7 +1245,7 @@ async function mergeCli(id) {
 function viewClients(main) {
   const ass = live('ass');
   const list = live('cli').sort((a, b) => a.nom.localeCompare(b.nom));
-  main.innerHTML = `<div class="mhead"><h2>👤 ${esc(t('Clients'))}</h2><span class="grow"></span><label class="btn g">📥 ${esc(t('Importer (Excel, CSV, PDF)'))}<input type="file" hidden accept=".xlsx,.csv,.txt,.pdf" id="impcli"></label><button class="btn g" data-a="scancli">🔎 ${esc(t('Trouver dans les PDF'))}</button><button class="btn" data-a="newcli">＋ ${esc(t('Client'))}</button></div>
+  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/cli-320.webp" alt=""><h2>${esc(t('Clients'))}</h2><span class="grow"></span><label class="btn g">📥 ${esc(t('Importer (Excel, CSV, PDF)'))}<input type="file" hidden accept=".xlsx,.csv,.txt,.pdf" id="impcli"></label><button class="btn g" data-a="scancli">🔎 ${esc(t('Trouver dans les PDF'))}</button><button class="btn" data-a="newcli">＋ ${esc(t('Client'))}</button></div>
   ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><span class="row"><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button><button class="xdel" data-a="delent" data-c="cli" data-id="${c.id}" data-tt="Mettre à la corbeille">✕</button></span></div>${dupsOf(c).length ? `<div class="dupwarn small">⚠️ ${esc(t('Doublon possible'))} <button class="btn sm" data-a="mergecli" data-id="${c.id}">🔀 ${esc(t('Fusionner'))}</button></div>` : ''}
     <div class="mut small">${esc([resName(c.res), c.tel, c.email].filter(Boolean).join(' · '))}</div>
     <div class="kpis"><span><b>${l.length}</b> ${esc(t('prise(s) en charge'))}</span><span><b>${money(tot.pris)}</b> ${esc(t('pris en charge'))}</span></div>
