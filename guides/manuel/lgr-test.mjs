@@ -214,6 +214,17 @@ await shot(p, '25-doublon');
 await p.click('.cards .card [data-a=mergecli]'); await p.click('.sheet [data-a=yes]'); await W(p, 600);
 const kept = await p.$$eval('.cards .card', (x) => x.map((e) => e.textContent));
 ok(kept.length === 4 && !kept.some((x) => x.includes('Doublon')) && kept.some((x) => x.includes('Copropriété Tilleuls') && /1\s*prise/.test(x)), 'fusion : 4 clients, la fiche gardée a sa prise en charge');
+// ✕ sur une résidence : l'avertissement dit ce qui y est relié ; « Annuler » ne touche à rien
+await p.click('.side a[href="#/residences"]'); await W(p, 400);
+await p.click('.card:has-text("Le Belvédère") [data-a=delent]'); await p.waitForSelector('.sheet .askmsg');
+{ const m = await p.textContent('.sheet .askmsg'); ok(m.includes('« Le Belvédère »') && /Lié à : \d+ document/.test(m) && m.includes('rien n’est effacé'), 'résidence : avertissement « Le Belvédère » + ce qui y est relié'); }
+await shot(p, '26-avert-residence');
+await p.click('.sheet [data-a=no]'); await W(p, 300); ok(!!(await p.$('.card:has-text("Le Belvédère")')), 'résidence : « Annuler » → rien n’est effacé');
+// ✕ sur un client sans documents → corbeille
+await p.click('.side a[href="#/clients"]'); await W(p, 400);
+await p.click('.card:has-text("Monsieur Paul Essai") [data-a=delent]'); await p.waitForSelector('.sheet .askmsg');
+ok((await p.textContent('.sheet .askmsg')).includes('« Monsieur Paul Essai »'), 'client : avertissement avec le nom');
+await p.click('.sheet [data-a=yes]'); await W(p, 400); ok((await p.$$('.cards .card')).length === 3, 'client : mis à la corbeille (3 restent)');
 await p.click('.side a[href="#/relier"]'); await W(p, 500);
 { const n0 = await p.$$('.relrow'); const badge = await p.textContent('.side .navc').catch(() => '');
   ok(n0.length >= 2 && Number(badge) === n0.length, 'À relier : ' + n0.length + ' documents seuls, compteur dans le menu = ' + badge);
@@ -266,7 +277,7 @@ ok((await r.textContent('.side')).includes('Impostazioni') && (await r.textConte
 await p.click('[href="#/reglages"]'); await p.click('[data-a=lock]'); await p.waitForSelector('[data-f=unlock]'); await p.fill('[name=p]', PASS); await p.click('form button'); await p.waitForSelector('.side', { timeout: 30000 }); await W(p, 800);
 ok((await p.$$('table.docs tbody tr')).length === 7, 'verrouiller puis rouvrir');
 // corbeille
-await p.click('table.docs tbody tr:has-text("D-2026-131") .xdel'); await p.click('.sheet [data-a=yes]'); await W(p, 500);
+await p.click('table.docs tbody tr:has-text("D-2026-131") .xdel'); await p.waitForSelector('.sheet .askmsg'); ok((await p.textContent('.sheet .askmsg')).includes('D-2026-131') && (await p.textContent('.sheet .askmsg')).includes('Le Belvédère'), 'corbeille : l’avertissement dit quel document (n°, date, résidence)'); await p.click('.sheet [data-a=yes]'); await W(p, 500);
 ok((await p.$$('table.docs tbody tr')).length === 6, 'mis à la corbeille');
 await p.goto(U + '#/corbeille'); await W(p, 1500); await p.click('[data-a=restore]'); await W(p, 400); await p.click('[href="#/reglages"]'); await p.click('[href="#/docs"]').catch(() => {}); await p.goto(U + '#/docs'); await W(p, 800);
 ok((await p.$$('table.docs tbody tr')).length === 7, 'restauré depuis la corbeille');
