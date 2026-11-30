@@ -276,3 +276,4 @@ table.docs.st tbody tr { cursor: pointer; }
 .stats.hl .dchip { opacity: .3; } .stats.hl .dchip.lit { opacity: 1; border-color: var(--a); background: color-mix(in srgb, var(--a) 22%, var(--c)); box-shadow: 0 0 12px color-mix(in srgb, var(--a) 60%, transparent); transform: translateY(-1px); }
 @media (max-width: 760px) { .kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .stats table.st th.r { text-align: right; }
+.recapav.sm { width: 48px; height: 48px; }
