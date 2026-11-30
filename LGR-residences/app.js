@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.4.1';
+export const VERSION = '1.4.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -110,7 +110,7 @@ function lockScreen(mode, extra = {}) {
     <form data-f="unlock" data-rec="${rec ? 1 : ''}"><label>${esc(t(rec ? 'Clé de secours' : 'Clé d’accès'))}<input name="p" type="${rec ? 'text' : 'password'}" autocomplete="${rec ? 'off' : 'current-password'}" required ${rec ? 'placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"' : ''}></label>
     <label class="chk"><input type="checkbox" name="keep" checked> ${esc(t('Rester connecté sur cet appareil'))}</label>
     <div class="err"></div><button class="btn big">${esc(t('Ouvrir'))}</button></form>
-    <div class="row center small">${rec ? `<button class="lnk" data-a="unlock">${esc(t('J’ai ma clé d’accès'))}</button>` : `<button class="lnk" data-a="rec">🧩 ${esc(t('Clé d’accès oubliée ?'))}</button>`}${mode === 'have' ? `<button class="lnk" data-a="back">‹ ${esc(t('Retour'))}</button>` : ''}</div>`;
+    <div class="row center small">${rec ? `<button class="lnk" data-a="unlock">${esc(t('J’ai ma clé d’accès'))}</button>` : `<button class="lnk" data-a="rec">🧩 ${esc(t('Clé d’accès oubliée ?'))}</button>`}${mode === 'unlock' ? `<button class="lnk" data-a="other">☁️ ${esc(t('Ouvrir un autre coffre (celui du serveur)'))}</button>` : ''}${mode === 'have' ? `<button class="lnk" data-a="back">‹ ${esc(t('Retour'))}</button>` : ''}</div>`;
   }
   app.innerHTML = `<div class="lockwrap"><div class="lockcard">${langPills()}${brandBlock()}${body}</div></div>`;
   translate(app);
@@ -125,6 +125,7 @@ function lockScreen(mode, extra = {}) {
     else if (k === 'copy') { navigator.clipboard?.writeText(extra.code).then(() => toast(t('Copié'))); }
     else if (k === 'printcode') printHtml(`<h2>LGR · Lux Gestion Résidences</h2><p>${esc(t('Clé de secours du coffre'))}</p><p style="font:700 22pt monospace;letter-spacing:.05em">${esc(extra.code)}</p><p>${esc(t('À garder en lieu sûr. Elle ouvre le coffre si la clé d’accès est oubliée.'))}</p><p>${dmy(today())}</p>`);
     else if (k === 'codeok') { await C.remember(true); start(); }
+    else if (k === 'other') { if (await ask('Le coffre de cet appareil est mis de côté (rien n’est effacé). Ensuite, entrez la clé d’accès du coffre de votre autre appareil : les documents arrivent du serveur.', { ok: 'Continuer' })) { await C.setAsideVault(); lockScreen('have'); } }
   };
   card.onchange = (e) => { if (e.target.name === 'noted') $('[data-a=codeok]').disabled = !e.target.checked; };
   card.oninput = (e) => { if (e.target.name === 'p1') { const s = passphraseStrength(e.target.value); $('.meter i').style.width = (s * 25) + '%'; $('.meter').dataset.s = s; } };

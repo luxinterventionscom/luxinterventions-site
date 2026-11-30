@@ -234,7 +234,11 @@ ok(!p.errs.length, 'iMac : aucune erreur JS ' + p.errs.slice(0, 3).join(' | '));
 
 // ── iPhone : même coffre depuis le serveur ──
 const { c: ph, p: q } = await ctx({ width: 390, height: 844 }, { deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await q.goto(U); await q.waitForSelector('[data-a=have]'); await q.click('[data-a=have]'); await q.fill('[name=p]', 'mauvaise clé longue'); await q.click('form button'); await W(q, 3000);
+await q.goto(U); await q.waitForSelector('[data-a=new]'); await q.click('[data-a=new]'); await q.fill('[name=p1]', 'coffre vide du telephone'); await q.fill('[name=p2]', 'coffre vide du telephone'); await q.click('form button:not([type=button])');
+await q.waitForSelector('.rcode', { timeout: 30000 }); await q.check('[name=noted]'); await q.click('[data-a=codeok]'); await q.waitForSelector('#tabs a', { timeout: 30000 }); await W(q, 800);
+await q.evaluate(() => document.querySelector('[data-a=lock]').click()); await q.waitForSelector('[data-f=unlock]');
+ok(await q.isVisible('[data-a=other]'), 'iPhone avec son propre coffre : lien « ☁️ Ouvrir un autre coffre » sur l’écran Déverrouiller');
+await q.click('[data-a=other]'); await q.click('.sheet [data-a=yes]'); await q.waitForSelector('[data-f=unlock]'); await W(q, 300); await q.fill('[name=p]', 'mauvaise clé longue'); await q.click('form button'); await W(q, 3000);
 ok((await q.textContent('.err')).includes('incorrecte'), 'iPhone : mauvaise clé refusée');
 await q.fill('[name=p]', PASS); await q.click('form button'); await q.waitForSelector('#tabs a', { timeout: 30000 }); await W(q, 2500);
 ok((await q.$$('table.docs tbody tr')).length === 7, 'iPhone : 6 documents + 1 assurance arrivés du serveur');
