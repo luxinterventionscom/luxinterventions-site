@@ -112,3 +112,18 @@ input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: tr
 .themes i { display: block; height: 46px; border-radius: 9px; margin-bottom: 6px; background: linear-gradient(180deg, var(--a) 0 42%, var(--c) 42% 100%); position: relative; }
 .themes i::after { content: ''; position: absolute; right: 8px; bottom: 7px; width: 14px; height: 14px; border-radius: 50%; background: var(--b); }
 label.row { margin: 0 0 8px; font-weight: 400; color: inherit; }
+/* survol à la souris (ordinateur) : tout ce qui se clique devient orange */
+@media (hover: hover) and (pointer: fine) {
+  :root { --hov: #E8723A; }
+  .tile, .btn, .seg button, .nav a, .langs button, .themes button, .back, .ti, .fab, .ph .x { transition: background-color .15s, color .15s, border-color .15s; }
+  .tile:hover { border-color: var(--hov); box-shadow: 0 0 0 2px var(--hov) inset; color: var(--hov); }
+  .tile:hover > i { background: var(--hov); color: #fff; }
+  .btn:hover, .btn.green:hover, .fab:hover { background: var(--hov); color: #fff; filter: brightness(1.08); }
+  .btn.gh:hover { background: var(--hov); border-color: var(--hov); color: #fff; filter: none; }
+  .seg button:hover, .seg button.on:hover { background: var(--hov); color: #fff; }
+  .nav a:hover, .back:hover { color: var(--hov); }
+  .langs button:hover { background: var(--hov); border-color: var(--hov); color: #fff; }
+  .themes button:hover { border-color: var(--hov); color: var(--hov); }
+  .ti:hover { background: var(--hov); border-color: var(--hov); color: #fff; }
+  .ph .x:hover { background: var(--hov); }
+}
