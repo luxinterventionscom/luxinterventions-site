@@ -238,6 +238,7 @@ const T = {
   "Aucun document sur cette période.": ["No document in this period.", "Kein Dokument in diesem Zeitraum.", "Nessun documento in questo periodo."],
   "Documents et dossiers concernés": ["Documents and files concerned", "Betroffene Dokumente und Akten", "Documenti e pratiche interessati"],
   "(passez la souris sur un chiffre : ils s’allument)": ["(hover a figure: they light up)", "(Maus über eine Zahl: sie leuchten auf)", "(passa il mouse su un numero: si illuminano)"],
+  'Mode d’emploi (PDF)': ['User guide (PDF, French)', 'Anleitung (PDF, Französisch)', 'Manuale (PDF, in francese)'],
   'Trouver les clients dans les PDF': ['Find clients in the PDFs', 'Kunden in den PDFs finden', 'Trova i clienti nei PDF'], 'Trouver dans les PDF': ['Find in the PDFs', 'In den PDFs finden', 'Trova nei PDF'],
   'Lit les PDF déjà chargés (ceux qui contiennent du texte) et propose les clients trouvés, avec leurs documents.': ['Reads the PDFs already loaded (those containing text) and suggests the clients found, with their documents.', 'Liest die bereits geladenen PDFs (mit Text) und schlägt die gefundenen Kunden mit ihren Dokumenten vor.', 'Legge i PDF già caricati (quelli con del testo) e propone i clienti trovati, con i loro documenti.'],
   'Sauvegarde LGR': ['LGR backup', 'LGR-Sicherung', 'Backup LGR'], 'Fichier .lgr (dans Réglages → Sauvegarde chiffrée)': ['.lgr file (in Settings → Encrypted backup)', '.lgr-Datei (unter Einstellungen → Verschlüsselte Sicherung)', 'File .lgr (in Impostazioni → Backup cifrato)'],

@@ -49,5 +49,6 @@ Indirizzi: vedi `LIENS.md`. Tutti i dati delle app sono **cifrati** nel browser:
   (anche `lgr-oldworker-test.mjs`); app LuxInterventions: `luxapp-test.cjs`. **Un test alla volta** (porta 8765).
 
 ## In attesa
-- LGR: manuale, secondo accesso (segretaria), e-mail in entrata (fase 2) — solo se lo chiede il titolare.
+- LGR: secondo accesso (segretaria), e-mail in entrata (fase 2) — solo se lo chiede il titolare.
+- Manuale LGR: `guides/lgr/manual-lgr.mjs` → `manuel-lgr-fr.pdf` (bottone in Réglages); le foto in `guides/lgr/shots/` vengono da `lgr-test.mjs`. Rifarlo quando LGR cambia molto.
 - App LuxInterventions: il PDF della fattura quando il cliente firma (dati della società e banca li dà il titolare, non scriverli qui).
