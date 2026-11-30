@@ -2,6 +2,7 @@
 // Prova completa di LGR : iMac (crea il coffre, syndic, residenze, documenti, ricerca, dossier, riepiloghi, sync) + iPhone (stesso coffre dal server)
 import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 const { env, store, routeCtx } = await import('./harness.mjs');
 const { makePdf } = await import('../../ares/pdfmini.js');
 env.LGR_SETUP_CODE = 'code-lgr-prova';
@@ -151,7 +152,7 @@ await p.click('.side a[href="#/docs"]'); await W(p, 400);
 // 🔎 « tout sur un client », n° de dossier, vignettes, zoom, grand affichage avec ‹ ›
 await p.fill('#q', 'copropriete tilleuls'); await W(p, 700);
 const card = N(await p.textContent('.clicard').catch(() => ''));
-ok(/Dossier n°\s*\d{4}-\d{3}/.test(card) && card.includes('S-2026-4455') && card.includes('Foyer') && card.includes('1 100,00'), 'fiche client : dossier numéroté, assurance Foyer, montant (' + (card.match(/Dossier n°\s*\S+/) || [''])[0] + ')');
+ok(/Dossier n°\s*LGR-DOS-\d{4}-\d{3}/.test(card) && card.includes('S-2026-4455') && card.includes('Foyer') && card.includes('1 100,00'), 'fiche client : dossier numéroté, assurance Foyer, montant (' + (card.match(/Dossier n°\s*\S+/) || [''])[0] + ')');
 ok((await p.$$('table.docs tbody tr')).length >= 4, 'recherche par client : le dossier entier (client passé sur Dev., Rap., Fac.) → ' + (await p.$$('table.docs tbody tr')).length);
 await shot(p, '18-fiche-client');
 await p.fill('#q', ''); await W(p, 600);
@@ -233,12 +234,37 @@ await p.click('.side a[href="#/relier"]'); await W(p, 500);
   await p.click('.relrow:has-text("R-2026-080") [data-a=relok]'); await W(p, 600);
   ok((await p.$$('.relrow')).length === n0.length - 2, 'À relier : ✓ Relier → les deux sortent de la liste'); }
 await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
+// 📷 dossier de réparation : photos (JPG + un PDF), légende, PDF pour l'assurance, relier une facture
+{ const jp = await p.evaluate(async () => { const out = []; for (const [w, h, col] of [[1600, 1200, '#c0392b'], [1200, 1600, '#2980b9'], [1400, 1000, '#27ae60']]) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = col; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '120px sans-serif'; x.fillText('FUITE ' + w, 80, 300); const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8)); out.push([...new Uint8Array(await b.arrayBuffer())]); } return out; });
+  jp.forEach((a, i) => writeFileSync(D + 'photo-' + (i + 1) + '.jpg', Buffer.from(a))); }
+await p.click('.side a[href="#/residences"]'); await W(p, 400);
+await p.click('.card:has-text("Le Belvédère") [data-a=dosnew]'); await p.waitForSelector('form[data-f=dos]'); await W(p, 300);
+const dosT = await p.textContent('.mhead h2'); ok(/LGR-DOS-\d{4}-\d{3}/.test(dosT), 'nouveau dossier photos : numéro ' + dosT.trim());
+await p.selectOption('form[data-f=dos] [name=cli]', { label: 'Madame Anna Prova' }); await p.fill('form[data-f=dos] [name=objet]', 'Dégât des eaux : fuite sous l’évier de la cuisine'); await p.fill('form[data-f=dos] [name=dateSin]', '2026-11-20');
+await p.click('form[data-f=dos] button:not([type=button])'); await W(p, 500);
+await p.setInputFiles('input[data-phin][multiple]', [D + 'photo-1.jpg', D + 'photo-2.jpg', D + 'photo-3.jpg', D + 'devis-D-2026-090.pdf']);
+await p.waitForFunction(() => document.querySelectorAll('.phc').length === 4, null, { timeout: 30000 }).catch(() => {});
+ok((await p.$$('.phc')).length === 4 && (await p.$$('.phc img')).length === 3, 'dossier : 3 photos + 1 PDF ajoutés');
+await p.waitForFunction(() => [...document.querySelectorAll('.phc img')].every((i) => i.naturalWidth > 0), null, { timeout: 20000 }).catch(() => {});
+await p.click('.phc >> nth=0'); await p.waitForSelector('.sheet form[data-f=ph]'); await p.click('.sheet label.chip:has-text("Avant")'); await p.fill('.sheet [name=cap]', 'Tuyau percé sous l’évier'); await p.click('.sheet button:not([type=button])'); await W(p, 500);
+ok((await p.textContent('.phc >> nth=0')).includes('Tuyau percé') && (await p.textContent('.phc >> nth=0')).includes('Avant'), 'photo : étiquette « Avant » et légende');
+await p.click('[data-a=doslink]'); await p.click('.sheet .pick:has-text("F-2026-117")'); await W(p, 500);
+ok((await p.textContent('.chain')).includes('F-2026-117'), 'dossier : facture F-2026-117 reliée');
+await shot(p, '27-dossier-photos');
+await p.click('[data-a=dospdf]'); await p.waitForSelector('.sheet [data-a=dl]');
+dl = await Promise.all([p.waitForEvent('download'), p.click('.sheet [data-a=dl]')]).then(([d]) => d);
+{ const b = await readFile(await dl.path()), txt = b.toString('latin1'); writeFileSync(D + 'shots/dossier-assurance.pdf', b);
+  ok(txt.startsWith('%PDF-') && (txt.match(/\/Subtype \/Image/g) || []).length === 4 && txt.includes('LGR-DOS-') && (txt.match(/\/Type \/Page\b/g) || []).length === 2, 'PDF pour l’assurance : ' + dl.suggestedFilename() + ', logo + 3 photos, 2 pages'); }
+await p.click('.sheet [data-a=x]');
+await p.click('.side a[href="#/dossiers"]'); await W(p, 400);
+ok((await p.textContent('.main')).includes(dosT.trim()) && (await p.textContent('.main')).includes('📷 4'), 'page Dossiers : le dossier photos avec 📷 4');
+await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
 // sync
 await p.click('[href="#/reglages"]'); await p.click('[data-a=enablesync]'); await p.fill('.sheet [name=code]', 'faux'); await p.click('.sheet button:not([type=button])'); await W(p, 800);
 ok((await p.textContent('.sheet .err')).includes('incorrect'), 'mauvais code refusé');
 await p.fill('.sheet [name=code]', 'code-lgr-prova'); await p.click('.sheet button:not([type=button])'); await p.waitForSelector('.sheet', { state: 'detached', timeout: 30000 }); await W(p, 1500);
 const keys = [...store.keys()].filter((k) => k.startsWith('lgr/'));
-ok(keys.includes('lgr/meta.json') && keys.includes('lgr/data.bin') && keys.filter((k) => k.startsWith('lgr/f/')).length === 7, 'serveur : méta + données + 7 fichiers (' + keys.length + ')');
+ok(keys.includes('lgr/meta.json') && keys.includes('lgr/data.bin') && keys.filter((k) => k.startsWith('lgr/f/')).length === 11, 'serveur : méta + données + 11 fichiers (7 documents + 3 photos + 1 PDF) (' + keys.length + ')');
 const raw = Buffer.from(store.get('lgr/data.bin').b).toString('latin1');
 ok(!/Tilleuls|Alpha|F-2026/.test(raw), 'données illisibles sur le serveur (chiffrées)');
 ok((await p.textContent('.syncb')).includes('Synchronisé'), 'badge : Synchronisé');
@@ -257,6 +283,9 @@ await q.fill('[name=p]', PASS); await q.click('form button'); await q.waitForSel
 ok((await q.$$('table.docs tbody tr')).length === 7, 'iPhone : 6 documents + 1 assurance arrivés du serveur');
 await q.click('#tabs a[href="#/ass"]'); await W(q, 600); ok((await q.$$('table.docs tbody tr')).length === 1, 'iPhone : la prise en charge est arrivée'); await shot(q, '17-iphone-assurances'); await q.click('#tabs a[href="#/docs"]'); await W(q, 400);
 await shot(q, '10-iphone-docs');
+await q.goto(U + '#/dossiers'); await W(q, 800); await q.click('.card:has-text("📷 4") [data-a=dosopen]'); await q.waitForFunction(() => [...document.querySelectorAll('.phc img')].filter((i) => i.naturalWidth > 0).length === 3, null, { timeout: 30000 }).catch(() => {});
+ok((await q.$$eval('.phc img', (x) => x.filter((i) => i.naturalWidth > 0).length)) === 3, 'iPhone : les 3 photos du dossier arrivées du serveur et déchiffrées'); await shot(q, '28-iphone-dossier');
+await q.goto(U + '#/docs'); await W(q, 600);
 await q.fill('#q', 'Tilleuls'); await W(q, 600); await shot(q, '11-iphone-search');
 await q.click('table.docs tbody tr:has-text("F-2026-118")'); await q.waitForSelector('.docpage .paper.img img', { timeout: 20000 }); await W(q, 600);
 ok(true, 'iPhone : facture ouverte, PDF téléchargé du serveur et déchiffré');
