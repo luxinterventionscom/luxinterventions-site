@@ -115,6 +115,13 @@ export async function unlock(secret, { recovery = false } = {}) {
 }
 // la clé d'accès a été changée sur un autre appareil : on oublie la méta de cet appareil (les données chiffrées restent)
 export async function forgetMeta() { await kvDel('meta'); await lock(); }
+// ouvrir un autre coffre (celui du serveur) : le coffre de cet appareil est mis de côté, jamais effacé
+export async function setAsideVault() {
+  const ts = Date.now();
+  for (const k of ['meta', 'data']) { const v = await kvGet(k); if (v) await kvSet(k + '-old-' + ts, v); }
+  for (const k of ['meta', 'data', 'etag', 'pend', 'dirty']) await kvDel(k);
+  await lock();
+}
 // rester ouvert sur cet appareil : la clé (non extractible) et le jeton restent dans IndexedDB de ce navigateur
 export async function remember(on) { if (on) await kvSet('sess', { dek: S.dek, token: S.token }); else await kvDel('sess'); }
 export async function resume() {
