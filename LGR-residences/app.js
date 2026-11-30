@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -640,7 +640,7 @@ function viewSyndics(main) {
       <div class="mut small">${esc([s.contact, s.email, s.tel].filter(Boolean).join(' · '))}</div>
       <div class="kpis"><span><b>${rs.length}</b> ${esc(t('résidences'))}</span><span><b>${ds.length}</b> ${esc(t('documents'))}</span><span class="warn"><b>${money(tot.apayer)}</b> ${esc(t('à payer'))}</span></div>
       <div class="row wrap">${rs.map((r) => `<button class="chip" data-a="fres" data-id="${r.id}">🏠 ${esc(r.nom)}</button>`).join('')}<button class="chip" data-a="newres" data-syn="${s.id}">＋ ${esc(t('Résidence'))}</button></div>
-      <div class="row"><button class="btn g sm" data-a="fsyn" data-id="${s.id}">🗂️ ${esc(t('Documents'))}</button><button class="btn g sm" data-a="recsyn" data-id="${s.id}">📊 ${esc(t('Récapitulatif'))}</button>${s.email ? `<a class="btn g sm" href="mailto:${esc(s.email)}">✉️</a>` : ''}${s.tel ? `<a class="btn g sm" href="tel:${esc(s.tel)}">📞</a>` : ''}</div></div>`;
+      <div class="row wrap"><button class="btn g sm" data-a="fsyn" data-id="${s.id}">🗂️ ${esc(t('Documents'))}</button><button class="btn g sm" data-a="recsyn" data-id="${s.id}">📊 ${esc(t('Récapitulatif'))}</button>${s.email ? `<a class="btn g sm" href="mailto:${esc(s.email)}">✉️</a>` : ''}${s.tel ? `<a class="btn g sm" href="tel:${esc(s.tel)}">📞</a>` : ''}</div></div>`;
   }).join('')}</div>` : `<div class="empty">${esc(t('Aucun syndic pour l’instant.'))}<br><br><button class="btn" data-a="newsyn">＋ ${esc(t('Ajouter un syndic, une gérance ou une agence'))}</button></div>`}`;
 }
 function viewResidences(main) {
@@ -655,7 +655,7 @@ function viewResidences(main) {
     const ds = docs.filter((d) => d.res === r.id);
     return `<div class="card"><div class="row between"><b class="cname">🏠 ${esc(r.nom)}</b><span class="row"><button class="btn g sm" data-a="editres" data-id="${r.id}">✏️</button><button class="xdel" data-a="delent" data-c="res" data-id="${r.id}" data-tt="Mettre à la corbeille">✕</button></span></div><div class="mut small">${esc(resAddr(r))}</div>
       <div class="kpis"><span><b>${ds.filter((d) => d.type === 'dev').length}</b> ${esc(t('Dev.'))}</span><span><b>${ds.filter((d) => d.type === 'rap').length}</b> ${esc(t('Rap.'))}</span><span><b>${ds.filter((d) => d.type === 'fac').length}</b> ${esc(t('Fac.'))}</span></div>
-      <div class="row"><button class="btn g sm" data-a="fres" data-id="${r.id}">🗂️ ${esc(t('Documents'))}</button><button class="btn g sm" data-a="adddoc" data-res="${r.id}">＋ ${esc(t('Document'))}</button><button class="btn g sm" data-a="dosnew" data-res="${r.id}">📷 ${esc(t('Photos de réparation'))}</button></div></div>`;
+      <div class="row wrap"><button class="btn g sm" data-a="fres" data-id="${r.id}">🗂️ ${esc(t('Documents'))}</button><button class="btn g sm" data-a="adddoc" data-res="${r.id}">＋ ${esc(t('Document'))}</button><button class="btn g sm" data-a="dosnew" data-res="${r.id}">📷 ${esc(t('Photos de réparation'))}</button></div></div>`;
   }).join('')}</div>`).join('') : `<div class="empty">${esc(t('Aucune résidence pour l’instant.'))}</div>`}`;
 }
 function viewDossiers(main) {
@@ -1160,7 +1160,7 @@ function viewClients(main) {
   ${list.length ? `<div class="cards">${list.map((c) => { const l = ass.filter((a) => a.cli === c.id), tot = assTotals(l); return `<div class="card"><div class="row between"><div><span class="tag">${esc(t(CLI_TYPES[c.type] || 'Autre'))}</span> <b class="cname">${esc(c.nom)}</b></div><span class="row"><button class="btn g sm" data-a="editcli" data-id="${c.id}">✏️</button><button class="xdel" data-a="delent" data-c="cli" data-id="${c.id}" data-tt="Mettre à la corbeille">✕</button></span></div>${dupsOf(c).length ? `<div class="dupwarn small">⚠️ ${esc(t('Doublon possible'))} <button class="btn sm" data-a="mergecli" data-id="${c.id}">🔀 ${esc(t('Fusionner'))}</button></div>` : ''}
     <div class="mut small">${esc([resName(c.res), c.tel, c.email].filter(Boolean).join(' · '))}</div>
     <div class="kpis"><span><b>${l.length}</b> ${esc(t('prise(s) en charge'))}</span><span><b>${money(tot.pris)}</b> ${esc(t('pris en charge'))}</span></div>
-    <div class="row"><button class="btn g sm" data-a="acli" data-id="${c.id}">🛡️ ${esc(t('Prises en charge'))}</button>${c.email ? `<a class="btn g sm" href="mailto:${esc(c.email)}">✉️</a>` : ''}${c.tel ? `<a class="btn g sm" href="tel:${esc(c.tel)}">📞</a>` : ''}</div></div>`; }).join('')}</div>`
+    <div class="row wrap"><button class="btn g sm" data-a="acli" data-id="${c.id}">🛡️ ${esc(t('Prises en charge'))}</button>${c.email ? `<a class="btn g sm" href="mailto:${esc(c.email)}">✉️</a>` : ''}${c.tel ? `<a class="btn g sm" href="tel:${esc(c.tel)}">📞</a>` : ''}</div></div>`; }).join('')}</div>`
   : `<div class="empty">${esc(t('Aucun client pour l’instant.'))}<br><br><button class="btn" data-a="newcli">＋ ${esc(t('Ajouter un client'))}</button></div>`}`;
   const ic = $('#impcli', main); if (ic) ic.onchange = (e) => { const f = e.target.files[0]; if (f) importClients(f); };
 }
