@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.6.1';
+export const VERSION = '1.6.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -209,6 +209,8 @@ function side() {
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
     <div class="brand">LGR<small>Lux Gestion Résidences</small></div>
     ${n('docs')}<img class="navimg" src="./icons/docs-96.webp" alt=""> ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>${n('stats')}<img class="navimg" src="./icons/stats-96.webp" alt=""> ${esc(t('Statistiques'))}</a>
+    ${(() => { const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom)), cnt = {}, shut = !!ls.get('lgrSynShut', false); live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
+      return `<button class="sec secbtn" data-a="togsyn" aria-expanded="${!shut}"><span class="car">${shut ? '▸' : '▾'}</span> ${esc(t('Mes syndics'))} <span class="mut">· ${syns.length}</span></button>${shut ? '' : `<div class="synlist">${syns.map((x) => `<a class="nav sm${F.syn === x.id && r === 'docs' ? ' on' : ''}" href="#/docs" data-a="fsyn" data-id="${x.id}">${esc(x.nom)} <span class="mut">· ${cnt[x.id] || 0}</span></a>`).join('') || `<div class="mut small pad">${esc(t('Aucun pour l’instant'))}</div>`}</div>`}`; })()}
     <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
 }
 function syncBadge() {
@@ -1620,6 +1622,7 @@ async function onClick(e) {
     case 'newcli': cliForm({ res: a.dataset.res || '' }); break;
     case 'editcli': cliForm(get('cli', id)); break;
     case 'mergecli': mergeCli(id); break;
+    case 'togsyn': ls.set('lgrSynShut', !ls.get('lgrSynShut', false)); side(); break;
     case 'dosnew': newDossier(a.dataset.res || ''); break;
     case 'dosopen': location.hash = '#/dossier/' + id; break;
     case 'dospdf': dosPdfForm(id); break;

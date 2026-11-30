@@ -259,6 +259,10 @@ await p.click('.sheet [data-a=x]');
 await p.click('.side a[href="#/dossiers"]'); await W(p, 400);
 ok((await p.textContent('.main')).includes(dosT.trim()) && (await p.textContent('.main')).includes('📷 4'), 'page Dossiers : le dossier photos avec 📷 4');
 await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
+// menu de gauche : « Mes syndics » se replie et se rouvre au clic
+ok((await p.$$('.side .synlist .nav')).length >= 2, 'menu : liste « Mes syndics » visible');
+await p.click('.side [data-a=togsyn]'); await W(p, 200); ok(!(await p.$('.side .synlist')), 'menu : « Mes syndics » replié au clic');
+await p.click('.side [data-a=togsyn]'); await W(p, 200); ok((await p.$$('.side .synlist .nav')).length >= 2, 'menu : « Mes syndics » rouvert au clic');
 // 📈 Statistiques : chiffres, pastilles, survol qui allume les documents concernés, export
 await p.click('.side a[href="#/stats"]'); await p.waitForSelector('.stats .kgrid'); await p.selectOption('[data-st=y]', '2026'); await W(p, 400);
 { const k = await p.$$eval('.stats .kgrid:not(.small4) .kbox', (x) => x.map((e) => e.textContent.replace(/[\u00a0\u202f]/g, ' ')));
