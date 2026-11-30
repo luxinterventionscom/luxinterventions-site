@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.5.2';
+export const VERSION = '1.6.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -194,7 +194,7 @@ function render() {
   if (r === 'dossier' && id) { main.innerHTML = ''; viewDossier(main, id); translate(main); document.body.classList.remove('gridview'); return; }
   if (r === 'doc' && id) { SEL = id; main.innerHTML = ''; viewDoc(main, id); $('#prev').innerHTML = ''; return; }
   VIEW = ls.get('lgrView', 'list'); TS = ls.get('lgrTile', 260);
-  const V = { relier: viewRelier, import: viewImport, ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
+  const V = { stats: viewStats, relier: viewRelier, import: viewImport, ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
   V(main);
   translate(main);
   if ($('[data-th]', main)) loadThumbs(main);
@@ -208,7 +208,7 @@ function side() {
   const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') || (k === 'dossiers' && r === 'dossier') ? ' on' : ''}" href="#/${k}">`;
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
     <div class="brand">LGR<small>Lux Gestion Résidences</small></div>
-    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>
+    ${n('docs')}🗂️ ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}🏠 ${esc(t('Résidences'))}</a>${n('dossiers')}🔗 ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}🛡️ ${esc(t('Assurances'))}</a>${n('clients')}👤 ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>${n('stats')}<img class="navimg" src="./icons/stats-96.webp" alt=""> ${esc(t('Statistiques'))}</a>
     <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
 }
 function syncBadge() {
@@ -946,6 +946,96 @@ function dosPdfForm(id) {
   };
 }
 
+// ── 📈 Statistiques : les chiffres des documents de LGR (pas une comptabilité officielle) ──
+// pastilles : 🔴 clignote = urgent, 🟡 pulse = à surveiller, 🟢 = tout va bien ; au survol, les documents concernés s'allument
+let ST = { y: new Date().getFullYear(), q: '', ...(ls.get('lgrStats', null) || {}) };
+const dayDiff2 = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const dot = (c, title) => `<i class="dot ${c}"${title ? ` title="${esc(title)}"` : ''}></i>`;
+function statsData() {
+  const y = +ST.y, from = ST.q ? `${y}-${String(ST.q * 3 - 2).padStart(2, '0')}-01` : `${y}-01-01`, to = ST.q ? `${y}-${String(ST.q * 3).padStart(2, '0')}-31` : `${y}-12-31`;
+  const inP = (d) => d.date && d.date >= from && d.date <= to;
+  const docs = live('doc').filter(inP), ass = live('ass').filter(inP), now = today();
+  const fac = docs.filter((d) => d.type === 'fac'), paid = fac.filter((d) => d.st === 'payee'), unpaid = fac.filter((d) => d.st !== 'payee');
+  const late = live('doc').filter((d) => d.type === 'fac' && d.st !== 'payee' && d.date && dayDiff2(d.date, now) > 30);
+  const sum = (l) => l.reduce((n, d) => n + (Number(d.montant) || 0), 0);
+  // dossiers ouverts (aujourd'hui) : pas de facture, ou facture pas encore payée
+  const by = {}; [...live('doc'), ...live('ass')].forEach((d) => { if (d.dos) (by[d.dos] = by[d.dos] || []).push(d); });
+  live('dos').forEach((D) => { if (!by[D.id] && dosPhotos(D).length) by[D.id] = []; });
+  const open = Object.keys(by).filter((id) => { const f = by[id].filter((x) => x.type === 'fac'); return !f.length || f.some((x) => x.st !== 'payee'); });
+  const noFacPhotos = Object.keys(by).filter((id) => dosPhotos(get('dos', id)).length && !by[id].some((x) => x.type === 'fac'));
+  const devWait = live('doc').filter((d) => d.type === 'dev' && (d.st || 'attente') === 'attente' && d.date && dayDiff2(d.date, now) > 15);
+  const assWait = live('ass').filter((d) => (d.st || 'attente') === 'attente' && d.date && dayDiff2(d.date, now) > 30);
+  return { y, from, to, docs, ass, fac, paid, unpaid, late, sum, open, noFacPhotos, devWait, assWait, by };
+}
+const rel = (l) => `data-rel="${l.map((x) => (typeof x === 'string' ? x : x.id)).join(' ')}"`;
+function viewStats(main) {
+  const S2 = statsData(), { fac, paid, unpaid, late, sum, open } = S2;
+  const years = [...new Set([...live('doc'), ...live('ass')].map((d) => +String(d.date || '').slice(0, 4)).filter(Boolean).concat([new Date().getFullYear()]))].sort((a, b) => b - a);
+  const lateIds = new Set(late.map((d) => d.id));
+  const apDot = unpaid.some((d) => lateIds.has(d.id)) ? dot('r blink', t('Factures en retard (plus de 30 jours)')) : unpaid.length ? dot('y pulse', t('Factures à payer')) : dot('g');
+  // par mois
+  const months = Array.from({ length: 12 }, (_, m) => { const k = `${S2.y}-${String(m + 1).padStart(2, '0')}`; const l = live('doc').filter((d) => d.type === 'fac' && String(d.date || '').startsWith(k)); return { m, l, f: sum(l), p: sum(l.filter((d) => d.st === 'payee')) }; });
+  const mx = Math.max(1, ...months.map((x) => x.f)), mName = (m) => new Date(2000, m, 1).toLocaleDateString(LOC[LANG], { month: 'short' });
+  const chart = `<svg class="chart" viewBox="0 0 600 220" role="img">${months.map(({ m, l, f, p }) => { const x = 14 + m * 48, hf = Math.round(170 * f / mx), hp = Math.round(170 * p / mx), off = ST.q && Math.ceil((m + 1) / 3) !== +ST.q;
+    return `<g class="mo${off ? ' off' : ''}" ${rel(l)}><title>${esc(mName(m))} : ${esc(t('facturé'))} ${esc(money(f))} · ${esc(t('encaissé'))} ${esc(money(p))}</title><rect x="${x - 4}" y="0" width="46" height="200" class="mbg"/><rect x="${x}" y="${190 - hf}" width="18" height="${hf}" class="bf"/><rect x="${x + 20}" y="${190 - hp}" width="18" height="${hp}" class="bp"/><text x="${x + 19}" y="210" text-anchor="middle">${esc(mName(m))}</text></g>`; }).join('')}</svg>`;
+  // par syndic
+  const syn = live('syn').map((s) => { const l = fac.filter((d) => d.syn === s.id), p = l.filter((d) => d.st === 'payee' && d.payeLe), days = p.length ? Math.round(p.reduce((n, d) => n + dayDiff2(d.date, d.payeLe), 0) / p.length) : null;
+    return { s, l, f: sum(l), p: sum(l.filter((d) => d.st === 'payee')), a: sum(l.filter((d) => d.st !== 'payee')), days, late: l.filter((d) => lateIds.has(d.id)).length }; }).filter((r) => r.l.length).sort((a, b) => b.a - a.a || b.f - a.f);
+  // par résidence
+  const res = live('res').map((r) => { const l = S2.docs.filter((d) => d.res === r.id), dos = Object.keys(S2.by).filter((id) => (get('dos', id) || {}).res === r.id || S2.by[id].some((x) => x.res === r.id));
+    return { r, l, n: l.length, f: sum(l.filter((d) => d.type === 'fac')), dos }; }).filter((x) => x.n || x.dos.length).sort((a, b) => b.f - a.f || b.n - a.n);
+  // assurances
+  const AS = Object.entries(STATES.ass).map(([k, lab]) => { const l = S2.ass.filter((d) => (d.st || 'attente') === k); return { k, lab, l, m: sum(l) }; });
+  // à faire
+  const todo = [
+    ['r blink', t('Factures en retard (plus de 30 jours, pas payées)'), late, sum(late)],
+    ['y pulse', t('Devis sans réponse depuis plus de 15 jours'), S2.devWait, sum(S2.devWait)],
+    ['y pulse', t('Prises en charge en attente depuis plus de 30 jours'), S2.assWait, null],
+    ['y pulse', t('Dossiers avec photos mais sans facture'), S2.noFacPhotos, null]].filter((x) => x[2].length);
+  const chips = [...S2.docs, ...S2.ass].sort((a, b) => (a.date > b.date ? -1 : 1));
+  const dosChips = Object.keys(S2.by).filter((id) => dosPhotos(get('dos', id)).length || S2.by[id].some((x) => chips.includes(x)));
+  main.innerHTML = `<div class="stats"><div class="mhead"><img class="recapav" src="./icons/stats-320.webp" alt=""><h2>${esc(t('Statistiques'))}</h2><span class="grow"></span>
+    <select class="chip sel" data-st="y">${years.map((y) => `<option${y === +ST.y ? ' selected' : ''}>${y}</option>`).join('')}</select>
+    <select class="chip sel" data-st="q"><option value="">${esc(t('Toute l’année'))}</option>${[1, 2, 3, 4].map((q) => `<option value="${q}"${String(q) === String(ST.q) ? ' selected' : ''}>T${q}</option>`).join('')}</select></div>
+  <p class="mut small">${esc(t('Les sommes et les nombres des documents enregistrés dans LGR. Ce n’est pas une comptabilité officielle.'))} · ${dot('r blink')} ${esc(t('urgent'))} ${dot('y pulse')} ${esc(t('à surveiller'))} ${dot('g')} ${esc(t('tout va bien'))}</p>
+  <div class="kgrid">
+    <div class="kbox" ${rel(fac)}><small>${esc(t('Facturé'))}</small><b>${money(sum(fac))}</b><span class="mut small">${fac.length} ${esc(t('factures'))}</span></div>
+    <div class="kbox" ${rel(paid)}>${dot('g')}<small>${esc(t('Encaissé'))}</small><b>${money(sum(paid))}</b><span class="mut small">${paid.length} ${esc(t('payées'))}</span></div>
+    <div class="kbox" ${rel(unpaid)}>${apDot}<small>${esc(t('À payer'))}</small><b>${money(sum(unpaid))}</b><span class="mut small">${unpaid.length} ${esc(t('factures'))}${late.length ? ` · ${late.length} ${esc(t('en retard'))}` : ''}</span></div>
+    <div class="kbox" ${rel(open)}>${open.length ? dot('y pulse') : dot('g')}<small>${esc(t('Dossiers ouverts'))}</small><b>${open.length}</b><span class="mut small">${esc(t('aujourd’hui'))}</span></div>
+  </div>
+  <div class="card"><h4>📅 ${esc(t('Par mois'))} · ${S2.y} <span class="leg"><i class="lf"></i>${esc(t('facturé'))} <i class="lp"></i>${esc(t('encaissé'))}</span></h4>${chart}</div>
+  <div class="card"><h4>🚦 ${esc(t('À faire'))}</h4>${todo.length ? todo.map(([c, l, items, m]) => `<div class="todo" ${rel(items)}>${dot(c)} <b>${items.length}</b> ${esc(l)}${m ? ` · <b>${money(m)}</b>` : ''}</div>`).join('') : `<div class="todo">${dot('g')} ${esc(t('Rien d’urgent : tout est en ordre.'))}</div>`}</div>
+  <div class="card"><div class="row between"><h4>🏢 ${esc(t('Par syndic / gérance'))}</h4><span class="row"><button class="btn g sm" data-a="stx" data-t="syn">⬇️ Excel</button><button class="btn g sm" data-a="stp" data-t="syn">🖨️ PDF</button></span></div>
+    ${syn.length ? `<table class="docs st"><thead><tr><th></th><th>${esc(t('Syndic'))}</th><th class="r">${esc(t('Factures'))}</th><th class="r">${esc(t('Facturé'))}</th><th class="r">${esc(t('Encaissé'))}</th><th class="r">${esc(t('À payer'))}</th><th class="r">${esc(t('Jours pour payer'))}</th></tr></thead><tbody>
+    ${syn.map((x) => `<tr ${rel(x.l)} data-a="fsyn" data-id="${x.s.id}"><td>${x.late ? dot('r blink') : x.a ? dot('y pulse') : dot('g')}</td><td><b>${esc(x.s.nom)}</b></td><td class="r">${x.l.length}</td><td class="r">${money(x.f)}</td><td class="r">${money(x.p)}</td><td class="r">${money(x.a)}</td><td class="r">${x.days == null ? '—' : x.days + ' ' + esc(t('j'))}</td></tr>`).join('')}</tbody></table>` : `<div class="mut small">${esc(t('Aucune facture sur cette période.'))}</div>`}</div>
+  <div class="card"><div class="row between"><h4>🏠 ${esc(t('Par résidence'))}</h4><span class="row"><button class="btn g sm" data-a="stx" data-t="res">⬇️ Excel</button><button class="btn g sm" data-a="stp" data-t="res">🖨️ PDF</button></span></div>
+    ${res.length ? `<table class="docs st"><thead><tr><th>${esc(t('Résidence'))}</th><th>${esc(t('Syndic'))}</th><th class="r">${esc(t('Documents'))}</th><th class="r">${esc(t('Dossiers'))}</th><th class="r">${esc(t('Facturé'))}</th></tr></thead><tbody>
+    ${res.map((x) => `<tr ${rel([...x.l, ...x.dos])} data-a="fres" data-id="${x.r.id}"><td><b>${esc(x.r.nom)}</b></td><td>${esc(synName(x.r.syn))}</td><td class="r">${x.n}</td><td class="r">${x.dos.length}</td><td class="r">${money(x.f)}</td></tr>`).join('')}</tbody></table>` : `<div class="mut small">${esc(t('Aucun document sur cette période.'))}</div>`}</div>
+  <div class="card"><h4>🛡️ ${esc(t('Assurances'))}</h4><div class="kgrid small4">${AS.map((x) => `<div class="kbox" ${rel(x.l)}>${x.k === 'refusee' && x.l.length ? dot('r') : x.k === 'attente' && x.l.length ? dot('y pulse') : x.l.length ? dot('g') : ''}<small>${esc(t(x.lab))}</small><b>${x.l.length}</b><span class="mut small">${money(x.m)}</span></div>`).join('')}</div></div>
+  <div class="card"><h4>🗂️ ${esc(t('Documents et dossiers concernés'))} <span class="mut small">${esc(t('(passez la souris sur un chiffre : ils s’allument)'))}</span></h4>
+    <div class="dchips">${chips.map((d) => `<button class="dchip" data-doc="${d.id}" data-a="go" data-id="${d.id}">${tag(d)} <b>${esc(d.no || '—')}</b> <span class="mut">${dmy(d.date)}</span></button>`).join('')}${dosChips.map((id) => `<button class="dchip" data-doc="${id}" data-a="dosopen" data-id="${id}">🔗 <b>${esc(dosNo(id))}</b>${dosPhotos(get('dos', id)).length ? ` <span class="mut">📷 ${dosPhotos(get('dos', id)).length}</span>` : ''}</button>`).join('') || `<span class="mut small">—</span>`}</div></div></div>`;
+  const W2 = $('.stats', main);
+  $$('[data-st]', W2).forEach((s) => { s.onchange = () => { ST[s.dataset.st] = s.value; ls.set('lgrStats', ST); render(); }; });
+  let on = null;
+  const lit = (el) => { if (el === on) return; on = el; W2.classList.toggle('hl', !!el); $$('.lit', W2).forEach((x) => x.classList.remove('lit')); if (!el) return; el.classList.add('lit'); const ids = new Set(el.dataset.rel.split(' ').filter(Boolean)); $$('[data-doc]', W2).forEach((c) => { if (ids.has(c.dataset.doc)) c.classList.add('lit'); }); };
+  W2.addEventListener('mouseover', (e) => lit(e.target.closest('[data-rel]')));
+  W2.addEventListener('mouseleave', () => lit(null));
+  W2.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-a=stx],[data-a=stp]'); if (!a) return;
+    const isS = a.dataset.t === 'syn', name = `LGR-${isS ? 'syndics' : 'residences'}-${S2.y}${ST.q ? '-T' + ST.q : ''}`;
+    const head = isS ? [t('Syndic'), t('Factures'), t('Facturé'), t('Encaissé'), t('À payer'), t('Jours pour payer')] : [t('Résidence'), t('Syndic'), t('Documents'), t('Dossiers'), t('Facturé')];
+    const rows = isS ? syn.map((x) => [x.s.nom, x.l.length, x.f, x.p, x.a, x.days ?? '']) : res.map((x) => [x.r.nom, synName(x.r.syn), x.n, x.dos.length, x.f]);
+    const title = `${t('Statistiques')} · ${isS ? t('Par syndic / gérance') : t('Par résidence')} · ${S2.y}${ST.q ? ' T' + ST.q : ''}`;
+    if (a.dataset.a === 'stx') download(await xlsxBlob(head, rows, t('Statistiques')), name + '.xlsx');
+    else {
+      const cols = isS ? [[head[0], 175], [head[1], 50, true], [head[2], 75, true], [head[3], 75, true], [head[4], 75, true], [head[5], 65, true]] : [[head[0], 170], [head[1], 130], [head[2], 55, true], [head[3], 55, true], [head[4], 105, true]];
+      const fmt = (r) => isS ? [r[0], String(r[1]), money(r[2]), money(r[3]), money(r[4]), r[5] === '' ? '—' : r[5] + ' ' + t('j')] : [r[0], r[1], String(r[2]), String(r[3]), money(r[4])];
+      download(await tablePdf(title, cols, rows.map(fmt), []), name + '.pdf');
+    }
+  });
+}
+
 // ── 🛡️ Assurances : prises en charge (PDF) liées au syndic / à la résidence / au client et au dossier d'intervention ──
 let AF = { q: '', per: 'all', y: new Date().getFullYear(), from: '', to: '', syn: '', res: '', cli: '', cie: '', st: '', ...(ls.get('lgrAss', null) || {}), q: '' };
 const saveA = () => ls.set('lgrAss', { ...AF, q: '' });
@@ -1299,7 +1389,7 @@ function scanClients() {
 let R = ls.get('lgrRecap', null) || { type: 'fac', per: 'q' + (Math.floor(new Date().getMonth() / 3) + 1), y: new Date().getFullYear(), syn: '', res: '', st: '', from: '', to: '' };
 function viewRecap(main) {
   const list = filterDocs({ ...R, q: '' }), tot = totals(list);
-  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/recap-320.webp" alt=""><h2>${esc(t('Récapitulatifs'))}</h2></div><p class="mut">${esc(t('Pour les secrétaires des syndics : choisissez le syndic et la période, puis envoyez le récapitulatif en Excel ou en PDF.'))}</p>
+  main.innerHTML = `<div class="mhead"><img class="recapav" src="./icons/recap-320.webp" alt=""><h2>${esc(t('Récapitulatifs'))}</h2><span class="grow"></span><a class="btn g" href="#/stats"><img class="navimg" src="./icons/stats-96.webp" alt=""> ${esc(t('Statistiques'))}</a></div><p class="mut">${esc(t('Pour les secrétaires des syndics : choisissez le syndic et la période, puis envoyez le récapitulatif en Excel ou en PDF.'))}</p>
   ${filterBar(R, { prefix: 'r' })}
   <div class="recapbox"><div class="rhead">${recapHeadHtml(R)}</div>
   ${list.length ? `<table class="docs rec"><thead><tr><th>${esc(t('Type'))}</th><th>${esc(t('N°'))}</th><th>${esc(t('Date'))}</th><th>${esc(t('Résidence'))}</th><th>${esc(t('Objet'))}</th><th class="r">${esc(t('Montant'))}</th><th>${esc(t('État'))}</th></tr></thead><tbody>

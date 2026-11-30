@@ -259,6 +259,20 @@ await p.click('.sheet [data-a=x]');
 await p.click('.side a[href="#/dossiers"]'); await W(p, 400);
 ok((await p.textContent('.main')).includes(dosT.trim()) && (await p.textContent('.main')).includes('📷 4'), 'page Dossiers : le dossier photos avec 📷 4');
 await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
+// 📈 Statistiques : chiffres, pastilles, survol qui allume les documents concernés, export
+await p.click('.side a[href="#/stats"]'); await p.waitForSelector('.stats .kgrid'); await p.selectOption('[data-st=y]', '2026'); await W(p, 400);
+{ const k = await p.$$eval('.stats .kgrid:not(.small4) .kbox', (x) => x.map((e) => e.textContent.replace(/[\u00a0\u202f]/g, ' ')));
+  ok(k.length === 4 && k[0].includes('Facturé') && k[2].includes('1 240,00'), 'Statistiques : 4 chiffres (facturé, encaissé, à payer 1 240,00 €, dossiers ouverts)'); }
+ok((await p.$$('.stats .chart g.mo')).length === 12 && (await p.$$('.stats .dot')).length > 3, 'Statistiques : graphique sur 12 mois + pastilles');
+await p.hover('.stats .kgrid .kbox:has-text("À payer")'); await W(p, 300);
+{ const litd = await p.$$eval('.stats .dchip.lit', (x) => x.map((e) => e.textContent)); ok(litd.some((x) => x.includes('F-2026-118')) && !litd.some((x) => x.includes('F-2026-117')), 'survol « À payer » : la facture F-2026-118 s’allume, pas la payée (' + litd.length + ')'); }
+await shot(p, '29-statistiques');
+await p.hover('.stats table.st tbody tr >> nth=0'); await W(p, 300); ok((await p.$$('.stats .dchip.lit')).length >= 1, 'survol d’un syndic : ses factures s’allument');
+dl = await Promise.all([p.waitForEvent('download'), p.click('.stats [data-a=stx][data-t=syn]')]).then(([d]) => d);
+ok(/\.xlsx$/.test(dl.suggestedFilename()), 'Statistiques : export Excel ' + dl.suggestedFilename());
+dl = await Promise.all([p.waitForEvent('download'), p.click('.stats [data-a=stp][data-t=res]')]).then(([d]) => d);
+ok((await readFile(await dl.path())).slice(0, 5).toString() === '%PDF-', 'Statistiques : export PDF ' + dl.suggestedFilename());
+await p.click('.side a[href="#/docs"]'); await p.fill('#q', ''); await W(p, 500);
 // sync
 await p.click('[href="#/reglages"]'); await p.click('[data-a=enablesync]'); await p.fill('.sheet [name=code]', 'faux'); await p.click('.sheet button:not([type=button])'); await W(p, 800);
 ok((await p.textContent('.sheet .err')).includes('incorrect'), 'mauvais code refusé');
