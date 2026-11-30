@@ -240,3 +240,15 @@ body.gridview #app { grid-template-columns: 236px 1fr; } body.gridview .prev { d
 .tile .xdel:hover { background: var(--bad); color: #fff; }
 table.docs .xc { width: 34px; text-align: right; padding-left: 0; }
 @media (max-width: 760px) { .docs tbody tr { grid-template-columns: auto 1fr auto auto; } .docs td.xc { grid-row: 1; grid-column: 4; width: auto; padding: 0; } .docs td:nth-child(6) { grid-column: 3 / -1; } }
+/* 📷 dossier : photos de la réparation */
+.dosgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 16px; } .dosgrid .card h4 { margin: 4px 0 8px; } .dosgrid .card .btn.sm { margin-top: 8px; }
+.sent { color: var(--ok, #3fb68b); font-weight: 600; margin-bottom: 6px; }
+.phgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 10px 0; }
+.phc { position: relative; background: var(--c); border: 1px solid var(--l); border-radius: 14px; overflow: hidden; cursor: pointer; } .phc:hover { border-color: var(--a); }
+.phimg { aspect-ratio: 4 / 3; background: #111; display: flex; align-items: center; justify-content: center; } .phimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.phimg.pdf { background: #fff; color: #333; flex-direction: column; font-size: 40px; gap: 6px; } .phimg.pdf small { font-size: 11px; padding: 0 8px; text-align: center; word-break: break-all; }
+.phc .xdel { position: absolute; top: 6px; right: 6px; background: rgba(255, 255, 255, .92); color: #333; border-color: rgba(0, 0, 0, .15); } .phc .xdel:hover { background: var(--bad); color: #fff; }
+.phtag { position: absolute; top: 8px; left: 8px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: #fff; color: #222; } .phtag.t-avant { background: #ffd8a8; } .phtag.t-pendant { background: #a5d8ff; } .phtag.t-apres { background: #b2f2bb; }
+.phl { font-size: 12px; padding: 7px 10px; color: var(--m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phbig { position: relative; background: #111; border-radius: 12px; overflow: hidden; margin-bottom: 10px; display: flex; justify-content: center; } .phbig img { max-width: 100%; max-height: 60vh; display: block; }
+@media (max-width: 760px) { .dosgrid { grid-template-columns: 1fr; } .phgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

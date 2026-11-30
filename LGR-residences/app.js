@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.4.4';
+export const VERSION = '1.5.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -45,7 +45,7 @@ const stClass = (d) => ({ payee: 'ok', accepte: 'ok', acceptee: 'ok', refuse: 'b
 const synName = (id) => (get('syn', id) || {}).nom || '';
 const resName = (id) => (get('res', id) || {}).nom || '';
 const cliName = (id) => (get('cli', id) || {}).nom || '';
-const dosNo = (id) => (id && (get('dos', id) || {}).no) || '';
+const dosNo = (id) => { const n = id && (get('dos', id) || {}).no; return n ? (/^LGR-/i.test(n) ? String(n) : 'LGR-DOS-' + n) : ''; };
 // avertissement : dire exactement ce qui part à la corbeille et ce qui y est relié (rien d'autre n'est effacé)
 const RESTORE_TXT = 'Vous pourrez le restaurer depuis la corbeille.';
 function docDelMsg(d) {
@@ -191,6 +191,7 @@ function render() {
   document.body.dataset.view = r;
   side(); tabs();
   const main = $('#main');
+  if (r === 'dossier' && id) { main.innerHTML = ''; viewDossier(main, id); translate(main); document.body.classList.remove('gridview'); return; }
   if (r === 'doc' && id) { SEL = id; main.innerHTML = ''; viewDoc(main, id); $('#prev').innerHTML = ''; return; }
   VIEW = ls.get('lgrView', 'list'); TS = ls.get('lgrTile', 260);
   const V = { relier: viewRelier, import: viewImport, ass: viewAss, clients: viewClients, docs: viewDocs, syndics: viewSyndics, residences: viewResidences, dossiers: viewDossiers, recap: viewRecap, reglages: viewReglages, corbeille: viewTrash }[r] || viewDocs;
@@ -204,7 +205,7 @@ function render() {
 function side() {
   const s = S.db.soc || {}, el = $('.side'); if (!el) return;
   const r = route()[0];
-  const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') ? ' on' : ''}" href="#/${k}">`;
+  const n = (k) => `<a class="nav${r === k || (k === 'docs' && r === 'doc') || (k === 'dossiers' && r === 'dossier') ? ' on' : ''}" href="#/${k}">`;
   const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom));
   const cnt = {}; live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
   el.innerHTML = `<button class="soc" data-a="soc" data-tt="Personnaliser : logo, société, thème">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span class="nologo">${esc(t('Votre logo'))}</span>`}<span class="socn"><b>${esc(s.nom || t('Votre société'))}</b><small>${esc(s.adresse || t('adresse · contact'))}</small></span><span class="pen">✏️</span></button>
@@ -252,10 +253,10 @@ const perLabel = (f) => {
 };
 const hayCache = new Map();
 function hay(d) {
-  const c = hayCache.get(d.id); if (c && c.u === d.u) return c.h;
+  const dk = d.dos ? (get('dos', d.dos) || {}).u : 0, c = hayCache.get(d.id); if (c && c.u === d.u && c.dk === dk) return c.h;
   const r = get('res', d.res) || {}, s = get('syn', d.syn) || {};
-  const h = norm([TYPES[d.type], t(TYPES[d.type]), TYPE_LONG[d.type], t(TYPE_LONG[d.type]), d.no, s.nom, r.nom, resAddr(r), d.objet, d.notes, d.montant != null ? String(d.montant).replace('.', ',') : '', d.montant, dmy(d.date), d.date, stLabel(d), t(stLabel(d)), fileName(d), d.txt, d.cie, d.police, cliName(d.cli), d.dos ? 'dossier ' + dosNo(d.dos) : '', d.type === 'ass' ? 'assurance prise en charge sinistre' : ''].join(' '));
-  hayCache.set(d.id, { u: d.u, h }); return h;
+  const h = norm([TYPES[d.type], t(TYPES[d.type]), TYPE_LONG[d.type], t(TYPE_LONG[d.type]), d.no, s.nom, r.nom, resAddr(r), d.objet, d.notes, d.montant != null ? String(d.montant).replace('.', ',') : '', d.montant, dmy(d.date), d.date, stLabel(d), t(stLabel(d)), fileName(d), d.txt, d.cie, d.police, cliName(d.cli), d.dos ? 'dossier ' + dosNo(d.dos) + ' ' + ((get('dos', d.dos) || {}).refAss || '') : '', d.type === 'ass' ? 'assurance prise en charge sinistre' : ''].join(' '));
+  hayCache.set(d.id, { u: d.u, dk, h }); return h;
 }
 function filterDocs(f) {
   const p = period(f), q = norm(f.q).split(/\s+/).filter(Boolean);
@@ -413,7 +414,7 @@ function chain(d) {
   if (!d.dos) return '';
   const order = { dev: 0, rap: 1, fac: 2, ass: 3 };
   const l = [...live('doc'), ...live('ass')].filter((x) => x.dos === d.dos).sort((a, b) => order[a.type] - order[b.type] || (a.date > b.date ? 1 : -1));
-  return `<div class="dosno">🔗 ${esc(t('Dossier n°'))} <b>${esc(dosNo(d.dos) || '—')}</b> <button class="lnk" data-a="dosno" data-dos="${esc(d.dos)}" data-tt="Changer le numéro du dossier">✏️</button></div><div class="chain">${l.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button class="${x.id === d.id ? 'cur' : ''}" data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>`;
+  return `<div class="dosno">🔗 ${esc(t('Dossier n°'))} <b>${esc(dosNo(d.dos) || '—')}</b> <button class="lnk" data-a="dosno" data-dos="${esc(d.dos)}" data-tt="Changer le numéro du dossier">✏️</button> <button class="lnk" data-a="dosopen" data-id="${esc(d.dos)}">📂 ${esc(t('Ouvrir le dossier'))}${dosPhotos(get('dos', d.dos)).length ? ' · 📷 ' + dosPhotos(get('dos', d.dos)).length : ''}</button></div><div class="chain">${l.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button class="${x.id === d.id ? 'cur' : ''}" data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>`;
 }
 function docInfo(d) {
   if (d.type === 'ass') return assInfo(d);
@@ -590,7 +591,7 @@ function dragDrop() {
   addEventListener('dragenter', (e) => { if (!has(e) || document.querySelector('.sheetbg')) return; n++; dz.classList.add('on'); });
   addEventListener('dragleave', () => { if (--n <= 0) { n = 0; dz.classList.remove('on'); } });
   addEventListener('dragover', (e) => { if (has(e)) e.preventDefault(); });
-  addEventListener('drop', (e) => { if (!has(e)) return; e.preventDefault(); n = 0; dz.classList.remove('on'); if (!document.querySelector('.sheetbg')) addDocs([...e.dataTransfer.files], route()[0] === 'ass' ? 'ass' : 'doc'); });
+  addEventListener('drop', (e) => { if (!has(e)) return; e.preventDefault(); n = 0; dz.classList.remove('on'); if (!document.querySelector('.sheetbg')) { const [rr, rid] = route(); if (rr === 'dossier' && rid) addPhotos(rid, [...e.dataTransfer.files]); else addDocs([...e.dataTransfer.files], rr === 'ass' ? 'ass' : 'doc'); } });
 }
 
 // ── Syndics, gérances, agences ──
@@ -654,18 +655,25 @@ function viewResidences(main) {
     const ds = docs.filter((d) => d.res === r.id);
     return `<div class="card"><div class="row between"><b class="cname">🏠 ${esc(r.nom)}</b><span class="row"><button class="btn g sm" data-a="editres" data-id="${r.id}">✏️</button><button class="xdel" data-a="delent" data-c="res" data-id="${r.id}" data-tt="Mettre à la corbeille">✕</button></span></div><div class="mut small">${esc(resAddr(r))}</div>
       <div class="kpis"><span><b>${ds.filter((d) => d.type === 'dev').length}</b> ${esc(t('Dev.'))}</span><span><b>${ds.filter((d) => d.type === 'rap').length}</b> ${esc(t('Rap.'))}</span><span><b>${ds.filter((d) => d.type === 'fac').length}</b> ${esc(t('Fac.'))}</span></div>
-      <div class="row"><button class="btn g sm" data-a="fres" data-id="${r.id}">🗂️ ${esc(t('Documents'))}</button><button class="btn g sm" data-a="adddoc" data-res="${r.id}">＋ ${esc(t('Document'))}</button></div></div>`;
+      <div class="row"><button class="btn g sm" data-a="fres" data-id="${r.id}">🗂️ ${esc(t('Documents'))}</button><button class="btn g sm" data-a="adddoc" data-res="${r.id}">＋ ${esc(t('Document'))}</button><button class="btn g sm" data-a="dosnew" data-res="${r.id}">📷 ${esc(t('Photos de réparation'))}</button></div></div>`;
   }).join('')}</div>`).join('') : `<div class="empty">${esc(t('Aucune résidence pour l’instant.'))}</div>`}`;
 }
 function viewDossiers(main) {
-  const docs = [...live('doc'), ...live('ass')].filter((d) => d.dos), O = { dev: 0, rap: 1, fac: 2, ass: 3 };
-  const by = {}; docs.forEach((d) => { (by[d.dos] = by[d.dos] || []).push(d); });
-  const list = Object.values(by).map((l) => l.sort((a, b) => O[a.type] - O[b.type])).sort((a, b) => (b.at(-1).date > a.at(-1).date ? 1 : -1));
-  main.innerHTML = `<div class="mhead"><h2>${esc(t('Dossiers d’intervention'))}</h2></div><p class="mut">${esc(t('Un dossier relie le devis, le rapport et la facture d’une même intervention. Ouvrez un document et touchez « 🔗 Relier ».'))}</p>
-  ${list.length ? `<div class="cards">${list.map((l) => { const d = l.find((x) => x.type !== 'ass') || l[0]; const f = l.find((x) => x.type === 'fac'); return `<div class="card"><b class="cname">🏠 ${esc(resName(d.res) || '—')}</b><div class="mut small">${esc(synName(d.syn))}${d.objet ? ' · ' + esc(d.objet) : ''}</div>${chain(d)}${f ? `<div class="small">${esc(t('Facture'))} : <b>${money(f.montant)}</b> ${stTag(f)}</div>` : `<div class="small mut">${esc(t('Pas encore de facture'))}</div>`}${l.filter((x) => x.type === 'ass').map((x) => `<div class="small">🛡️ ${esc(x.cie || t('Assurance'))} : <b>${money(x.montant)}</b> ${stTag(x)}</div>`).join('')}</div>`; }).join('')}</div>` : `<div class="empty">${esc(t('Aucun dossier pour l’instant.'))}</div>`}`;
+  const O = { dev: 0, rap: 1, fac: 2, ass: 3 }, by = {};
+  [...live('doc'), ...live('ass')].forEach((d) => { if (d.dos) (by[d.dos] = by[d.dos] || []).push(d); });
+  live('dos').forEach((D) => { if (!by[D.id] && (dosPhotos(D).length || D.res || D.objet)) by[D.id] = []; });
+  const last = (id) => [...by[id].map((x) => x.date), (get('dos', id) || {}).created || ''].sort().at(-1) || '';
+  const ids = Object.keys(by).sort((a, b) => (last(b) > last(a) ? 1 : -1));
+  main.innerHTML = `<div class="mhead"><h2>${esc(t('Dossiers d’intervention'))}</h2><span class="grow"></span><button class="btn" data-a="dosnew" data-res="${esc(F.res || '')}">📷 ${esc(t('Nouveau dossier (photos de réparation)'))}</button></div><p class="mut">${esc(t('Un dossier réunit les photos de la réparation, le devis, le rapport, la facture et la réponse de l’assurance. Numéro : LGR-DOS-année-n°.'))}</p>
+  ${ids.length ? `<div class="cards">${ids.map((id) => { const I = dosInfo(id), l = by[id].sort((a, b) => O[a.type] - O[b.type]), f = l.find((x) => x.type === 'fac'), nph = dosPhotos(I.D).length;
+    return `<div class="card"><div class="row between"><b class="cname">🔗 ${esc(dosNo(id) || '—')}</b><button class="btn g sm" data-a="dosopen" data-id="${id}">📂 ${esc(t('Ouvrir'))}</button></div><div><b>🏠 ${esc(resName(I.res) || '—')}</b></div><div class="mut small">${esc([cliName(I.cli), synName(I.syn), I.objet].filter(Boolean).join(' · '))}</div>
+    ${l.length ? `<div class="chain">${l.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>` : ''}
+    <div class="small">📷 ${nph} ${esc(t('photo(s)'))}${I.D.sentAt ? ' · 📤 ' + esc(t('envoyé le {0}', dmy(I.D.sentAt))) : ''}${I.refAss ? ' · ' + esc(t('Réf. assurance')) + ' <b>' + esc(I.refAss) + '</b>' : ''}</div>
+    ${f ? `<div class="small">${esc(t('Facture'))} : <b>${money(f.montant)}</b> ${stTag(f)}</div>` : ''}${l.filter((x) => x.type === 'ass').map((x) => `<div class="small">🛡️ ${esc(x.cie || t('Assurance'))} : <b>${money(x.montant)}</b> ${stTag(x)}</div>`).join('')}</div>`; }).join('')}</div>`
+    : `<div class="empty">${esc(t('Aucun dossier pour l’instant.'))}</div>`}`;
 }
 function nextDosNo() {
-  const y = new Date().getFullYear(), n = Math.max(0, ...live('dos').map((x) => (String(x.no).match(new RegExp('^' + y + '-(\\d+)$')) || [])[1] || 0).map(Number));
+  const y = new Date().getFullYear(), n = Math.max(0, ...live('dos').map((x) => (String(x.no).replace(/^LGR-DOS-/i, '').match(new RegExp('^' + y + '-(\\d+)$')) || [])[1] || 0).map(Number));
   return `${y}-${String(n + 1).padStart(3, '0')}`;
 }
 // 🔗 Relier : propositions (même n° cité, même client, résidence, dates proches, même objet, type manquant)
@@ -705,6 +713,7 @@ function relate(aId, bId) {
   if (!get('dos', dos)) put('dos', { id: dos, no: nextDosNo() });
   const mem = [...live('doc'), ...live('ass')].filter((x) => x.dos === dos), cl = (mem.find((x) => x.type === 'ass' && x.cli) || mem.find((x) => x.cli) || {}).cli;
   if (cl) mem.filter((x) => !x.cli).forEach((x) => { x.cli = cl; put(colOf(x), x); }); // le client du dossier passe sur tous ses documents
+  const DD = get('dos', dos), aa = mem.find((x) => x.type === 'ass' && x.no); if (DD && aa && !DD.refAss) { DD.refAss = aa.no; put('dos', DD); }
 }
 const pickBtn = (x, why) => `<button class="pick" data-a="pick" data-id="${x.id}" data-free="${x.dos ? 0 : 1}" data-h="${esc(hay(x).slice(0, 300))}">${tag(x)} <b>${esc(x.no || '—')}</b> <span class="mut small">${dmy(x.date)} · ${esc(resName(x.res))} ${x.objet ? '· ' + esc(x.objet) : ''}</span>${x.dos ? ' 🔗' : ''}${why ? `<div class="why">✨ ${esc(why.join(' · '))}</div>` : ''}</button>`;
 function linkForm(d) {
@@ -739,6 +748,205 @@ function viewRelier(main) {
   ${rows.length ? `<div class="rellist">${rows.map(({ d, best }) => `<div class="relrow"><div class="reld" data-a="go" data-id="${d.id}">${tag(d)} <b>${esc(d.no || '—')}</b> <span class="mut small">${dmy(d.date)} · ${esc(resName(d.res) || '—')}${d.objet ? ' · ' + esc(d.objet) : ''}</span></div>
     ${best ? `<div class="relbest">→ ${tag(best.x)} <b>${esc(best.x.no || '—')}</b> <span class="mut small">${dmy(best.x.date)}</span>${best.x.dos ? ' 🔗' : ''}<div class="why">✨ ${esc(best.why.join(' · '))}</div></div><button class="btn sm" data-a="relok" data-id="${d.id}" data-o="${best.x.id}">✓ ${esc(t('Relier'))}</button>` : `<div class="relbest mut small">${esc(t('Aucune proposition'))}</div>`}
     <button class="btn g sm" data-a="link" data-id="${d.id}">🔗 ${esc(t('Autres…'))}</button></div>`).join('')}</div>` : `<div class="empty">✅ ${esc(t('Tous les documents sont dans un dossier.'))}</div>`}`;
+}
+
+// ── 📷 Dossier d'intervention : photos de la réparation (JPG / PDF), PDF pour l'assurance, réponse de l'assurance ──
+const PH_TAGS = { avant: 'Avant', pendant: 'Pendant', apres: 'Après' };
+const dosMembers = (id) => [...live('doc'), ...live('ass')].filter((x) => x.dos === id);
+const dosPhotos = (D) => ((D && D.photos) || []).filter((p) => !p.del);
+const isoDay = (ms) => { const d = new Date(ms || Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// ce que l'on sait du dossier : la fiche du dossier, sinon ses documents
+function dosInfo(id) {
+  const D = get('dos', id) || { id }, mem = dosMembers(id), any = (k) => D[k] || (mem.find((x) => x[k]) || {})[k] || '';
+  const ass = mem.filter((x) => x.type === 'ass');
+  return { D, mem, ass, res: any('res'), syn: any('syn') || (get('res', any('res')) || {}).syn || '', cli: any('cli'), objet: D.objet || '', dateSin: D.dateSin || (ass.find((x) => x.dateSin) || {}).dateSin || '',
+    refAss: D.refAss || (ass.find((x) => x.no) || {}).no || '', police: D.police || (ass.find((x) => x.police) || {}).police || '' };
+}
+function newDossier(res) {
+  const r = get('res', res) || {};
+  const D = put('dos', { id: C.uid(), no: nextDosNo(), res: res || '', syn: r.syn || '', cli: '', objet: '', dateSin: '', refAss: '', police: '', photos: [], created: today() });
+  location.hash = '#/dossier/' + D.id;
+}
+async function toJpeg(file) {
+  let src = null, w0 = 0, h0 = 0;
+  try { src = await createImageBitmap(file); w0 = src.width; h0 = src.height; } catch {
+    const img = new Image(); img.src = URL.createObjectURL(file);
+    try { await img.decode(); src = img; w0 = img.naturalWidth; h0 = img.naturalHeight; } catch { return null; }
+  }
+  if (!w0) return null;
+  const k = Math.min(1, 2400 / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0, c.width, c.height);
+  const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85)); if (!b) return null;
+  return { bytes: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height };
+}
+async function addPhotos(id, files) {
+  const D = get('dos', id); if (!D || !files.length) return;
+  toast(t('Préparation…')); let n = 0; const bad = [];
+  for (const f of files) {
+    const day = isoDay(f.lastModified);
+    if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) { const fid = await C.addFile(new Uint8Array(await f.arrayBuffer())); (D.photos = D.photos || []).push({ fid, kind: 'pdf', name: f.name, date: day }); n++; continue; }
+    const j = await toJpeg(f); if (!j) { bad.push(f.name); continue; }
+    const fid = await C.addFile(j.bytes);
+    (D.photos = D.photos || []).push({ fid, kind: 'img', name: f.name.replace(/\.[^.]+$/, '') + '.jpg', w: j.w, h: j.h, date: day, tag: '', cap: '' }); n++;
+  }
+  put('dos', D);
+  if (n) toast(t('{0} fichier(s) ajouté(s) au dossier', n));
+  if (bad.length) setTimeout(() => toast(t('Format non lisible ici : {0}. Enregistrez la photo en JPG et réessayez.', bad.join(', ')), 6500), n ? 1800 : 0);
+}
+const phUrls = new Map();
+async function phUrl(fid) {
+  if (phUrls.has(fid)) return phUrls.get(fid);
+  const u = URL.createObjectURL(new Blob([await C.readFile(fid)], { type: 'image/jpeg' })); phUrls.set(fid, u); return u;
+}
+const phLabel = (p) => [p.tag ? t(PH_TAGS[p.tag]) : '', dmy(p.date), p.cap].filter(Boolean).join(' · ');
+function viewDossier(main, id) {
+  const I = dosInfo(id), D = I.D;
+  if (!get('dos', id) && !I.mem.length) { main.innerHTML = `<div class="empty">${esc(t('Dossier introuvable.'))}</div>`; return; }
+  const ph = dosPhotos(D), gone = (D.photos || []).filter((p) => p.del).length, O = { dev: 0, rap: 1, fac: 2, ass: 3 };
+  const mem = I.mem.sort((a, b) => O[a.type] - O[b.type] || (a.date > b.date ? 1 : -1));
+  main.innerHTML = `<div class="mhead"><a class="btn g" href="#/dossiers">‹ ${esc(t('Dossiers'))}</a><h2>🔗 ${esc(dosNo(id) || '—')}</h2><button class="btn g sm" data-a="dosno" data-dos="${id}" data-tt="Changer le numéro du dossier">✏️</button><span class="grow"></span><button class="btn" data-a="dospdf" data-id="${id}">📄 ${esc(t('PDF pour l’assurance'))}</button></div>
+  <div class="dosgrid"><form class="card" data-f="dos">
+    <h4>📋 ${esc(t('Le sinistre'))}</h4>
+    <label>${esc(t('Résidence'))}<select name="res">${resOptions('', I.res)}</select></label>
+    <label>${esc(t('Client / sinistré'))}<span class="row"><select name="cli">${cliOptions(I.res, I.cli)}</select><button type="button" class="btn g sq" data-a="dqcli" data-tt="Nouveau client">＋</button></span></label>
+    <label>${esc(t('Ce qui s’est passé'))}<textarea name="objet" rows="3" placeholder="${esc(t('Ex. : dégât des eaux, fuite sous l’évier de la cuisine…'))}">${esc(I.objet)}</textarea></label>
+    <div class="grid2"><label>${esc(t('Date du sinistre'))}<input type="date" name="dateSin" value="${esc(I.dateSin)}"></label><label>${esc(t('N° de police'))}<input name="police" value="${esc(I.police)}"></label></div>
+    <label>${esc(t('Réf. de l’assurance (leur n° de dossier)'))}<input name="refAss" value="${esc(I.refAss)}" placeholder="${esc(t('arrive avec la prise en charge'))}"></label>
+    <div class="row end"><button class="btn">${esc(t('Enregistrer'))}</button></div>
+  </form>
+  <div class="card"><h4>🛡️ ${esc(t('Assurance'))}</h4>
+    ${D.sentAt ? `<div class="sent">📤 ${esc(t('Envoyé à l’assurance le {0}', dmy(D.sentAt)))} <button class="lnk small" data-a="dosunsent" data-id="${id}">${esc(t('annuler'))}</button></div>` : `<div class="mut small">${esc(t('Pas encore envoyé à l’assurance.'))}</div><button class="btn g sm" data-a="dossent" data-id="${id}">✅ ${esc(t('Marquer « envoyé à l’assurance »'))}</button>`}
+    ${I.ass.length ? I.ass.map((x) => `<div class="small"><button class="lnk" data-a="go" data-id="${x.id}">🛡️ ${esc(x.cie || t('Assurance'))} <b>${esc(x.no || '—')}</b></button> ${stTag(x)} ${x.montant != null ? money(x.montant) : ''}</div>`).join('') : `<div class="mut small">${esc(t('La prise en charge (ou le refus) arrivera ici : chargez son PDF dans 🛡️ Assurances, puis reliez-le.'))}</div>`}
+    <h4>🔗 ${esc(t('Documents du dossier'))}</h4>
+    ${mem.length ? `<div class="chain">${mem.map((x, i) => `${i ? '<span class="arr">→</span>' : ''}<button data-a="go" data-id="${x.id}">${esc(t(TYPES[x.type]))} <b>${esc(x.no || '—')}</b></button>`).join('')}</div>` : `<div class="mut small">${esc(t('Aucun document pour l’instant.'))}</div>`}
+    <button class="btn g sm" data-a="doslink" data-id="${id}">🔗 ${esc(t('Relier un devis, rapport, facture ou prise en charge'))}</button>
+  </div></div>
+  <div class="mhead"><h3>📷 ${esc(t('Photos de la réparation'))} <span class="mut">(${ph.length})</span></h3><span class="grow"></span>
+    <label class="btn g">📸 ${esc(t('Prendre une photo'))}<input type="file" accept="image/*" capture="environment" hidden data-phin></label>
+    <label class="btn">📥 ${esc(t('Ajouter des photos (JPG) ou un PDF'))}<input type="file" accept="image/*,.jpg,.jpeg,.png,.heic,.heif,.pdf,application/pdf" multiple hidden data-phin></label></div>
+  ${ph.length ? `<div class="phgrid">${ph.map((p) => `<div class="phc" data-a="phedit" data-id="${id}" data-f="${p.fid}">${p.kind === 'pdf' ? `<div class="phimg pdf">📄<small>${esc(p.name)}</small></div>` : `<div class="phimg"><img alt="" data-ph="${p.fid}"></div>`}${p.tag ? `<span class="phtag t-${p.tag}">${esc(t(PH_TAGS[p.tag]))}</span>` : ''}<span class="xdel" role="button" data-a="phdel" data-id="${id}" data-f="${p.fid}" data-tt="Retirer du dossier">✕</span><div class="phl">${esc(phLabel(p) || p.name)}</div></div>`).join('')}</div>`
+    : `<label class="drop">📷 ${esc(t('Déposez ici les photos de la réparation (JPG) ou un PDF, ou touchez pour les choisir.'))}<input type="file" accept="image/*,.jpg,.jpeg,.png,.heic,.heif,.pdf,application/pdf" multiple hidden data-phin></label>`}
+  ${gone ? `<button class="lnk small" data-a="phrestore" data-id="${id}">↩️ ${esc(t('Remettre les photos retirées ({0})', gone))}</button>` : ''}`;
+  $$('[data-phin]', main).forEach((i) => { i.onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addPhotos(id, f); }; });
+  $$('img[data-ph]', main).forEach((im) => { phUrl(im.dataset.ph).then((u) => { im.src = u; }).catch(() => { im.replaceWith(Object.assign(document.createElement('span'), { textContent: '⏳' })); }); });
+  const fm = $('form[data-f=dos]', main);
+  fm.res.onchange = () => { const v = fm.cli.value; fm.cli.innerHTML = cliOptions(fm.res.value, v); };
+  fm.onsubmit = (e) => {
+    e.preventDefault(); const R = get('dos', id) || { id, no: nextDosNo(), photos: [] };
+    Object.assign(R, { res: fm.res.value, syn: (get('res', fm.res.value) || {}).syn || R.syn || '', cli: fm.cli.value, objet: fm.objet.value.trim(), dateSin: fm.dateSin.value, police: fm.police.value.trim(), refAss: fm.refAss.value.trim() });
+    put('dos', R);
+    dosMembers(id).forEach((x) => { let ch = false; if (!x.res && R.res) { x.res = R.res; x.syn = R.syn; ch = true; } if (!x.cli && R.cli) { x.cli = R.cli; ch = true; } if (ch) put(colOf(x), x); });
+    toast(t('Enregistré'));
+  };
+}
+// relier un document au dossier (propositions comme pour 🔗 Relier)
+function dosLinkForm(id) {
+  const I = dosInfo(id), all = [...live('doc'), ...live('ass')];
+  const pseudo = { id: '__dos', dos: id, type: 'dos', res: I.res, cli: I.cli, date: I.dateSin || today(), objet: I.objet, txt: I.refAss };
+  const sug = suggest(pseudo, all).slice(0, 5), sid = new Set(sug.map((r) => r.x.id));
+  const cands = all.filter((x) => x.dos !== id && !sid.has(x.id) && (!I.res || !x.res || x.res === I.res)).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 80);
+  const s = sheet(`<h3>🔗 ${esc(dosNo(id))}</h3><p class="mut small">${esc(t('Choisissez le devis, le rapport, la facture ou la prise en charge de cette réparation.'))}</p>
+    ${sug.length ? `<div class="sec">⭐ ${esc(t('Suggérés'))}</div><div class="picklist sug">${sug.map((r) => pickBtn(r.x, r.why)).join('')}</div>` : ''}
+    <div class="row"><div class="search grow"><span>🔍</span><input id="lq" placeholder="N°, objet…"></div><label class="chk"><input type="checkbox" id="lfree" checked> ${esc(t('Seulement non reliés'))}</label></div>
+    <div class="picklist all">${cands.map((x) => pickBtn(x)).join('') || (sug.length ? '' : `<div class="mut">${esc(t('Aucun autre document pour cette résidence.'))}</div>`)}</div>
+    <div class="row end"><button class="btn g" data-a="x">${esc(t('Fermer'))}</button></div>`, { wide: true });
+  const flt = () => { const q = norm($('#lq', s).value), fr = $('#lfree', s).checked; $$('.picklist.all .pick', s).forEach((b) => { b.style.display = (!q || b.dataset.h.includes(q)) && (!fr || b.dataset.free === '1') ? '' : 'none'; }); };
+  $('#lq', s).oninput = flt; $('#lfree', s).onchange = flt; flt();
+  s.onclick = (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'x') closeSheet();
+    if (a.dataset.a === 'pick') { dosAttach(id, a.dataset.id); closeSheet(); toast(t('Relié')); render(); }
+  };
+}
+function dosAttach(id, xid) {
+  const x = getAny(xid), D = get('dos', id) || put('dos', { id, no: nextDosNo(), photos: [] });
+  if (x.dos && x.dos !== id) { // l'autre dossier rejoint celui-ci (documents et photos)
+    const O = get('dos', x.dos); dosMembers(x.dos).forEach((m) => { m.dos = id; put(colOf(m), m); });
+    if (O) { D.photos = [...(D.photos || []), ...(O.photos || [])]; for (const k of ['res', 'syn', 'cli', 'objet', 'dateSin', 'refAss', 'police', 'sentAt']) if (!D[k] && O[k]) D[k] = O[k]; O.photos = []; put('dos', O); trash('dos', O.id); }
+  }
+  x.dos = id; if (!x.res && D.res) { x.res = D.res; x.syn = D.syn; } if (!x.cli && D.cli) x.cli = D.cli;
+  put(colOf(x), x);
+  if (!D.res && x.res) { D.res = x.res; D.syn = x.syn; } if (!D.cli && x.cli) D.cli = x.cli;
+  if (x.type === 'ass') { if (!D.refAss && x.no) D.refAss = x.no; if (!D.police && x.police) D.police = x.police; if (!D.dateSin && x.dateSin) D.dateSin = x.dateSin; }
+  put('dos', D);
+  if (D.cli) dosMembers(id).filter((m) => !m.cli).forEach((m) => { m.cli = D.cli; put(colOf(m), m); });
+}
+function phEditForm(id, fid) {
+  const D = get('dos', id), p = (D.photos || []).find((q) => q.fid === fid); if (!p) return;
+  const s = sheet(`<h3>📷 ${esc(p.kind === 'pdf' ? p.name : t('Photo'))}</h3>${p.kind === 'pdf' ? '' : `<div class="phbig"><img alt=""></div>`}
+    <form data-f="ph"><div class="typepick">${[['', '—'], ...Object.entries(PH_TAGS)].map(([k, l]) => `<label class="chip${(p.tag || '') === k ? ' on' : ''}"><input type="radio" name="tag" value="${k}"${(p.tag || '') === k ? ' checked' : ''} hidden>${esc(t(l))}</label>`).join('')}</div>
+    <div class="grid2"><label>${esc(t('Date'))}<input type="date" name="date" value="${esc(p.date || '')}"></label><label>${esc(t('Légende'))}<input name="cap" value="${esc(p.cap || '')}" placeholder="${esc(t('Ex. : tuyau percé sous l’évier'))}"></label></div>
+    <div class="row end">${p.kind === 'pdf' ? `<button type="button" class="btn g" data-a="phopen">📄 ${esc(t('Ouvrir'))}</button>` : ''}<button type="button" class="btn g" data-a="x">${esc(t('Annuler'))}</button><button class="btn">${esc(t('Enregistrer'))}</button></div></form>`, { wide: p.kind !== 'pdf' });
+  if (p.kind !== 'pdf') { const im = $('.phbig img', s); phUrl(fid).then((u) => { im.src = u; attachLens(im); }).catch(() => {}); }
+  s.addEventListener('change', (e) => { if (e.target.name === 'tag') $$('.typepick .chip', s).forEach((c) => c.classList.toggle('on', c.querySelector('input').checked)); });
+  s.onclick = async (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'x') closeSheet();
+    if (a.dataset.a === 'phopen') { const b = new Blob([await C.readFile(fid)], { type: 'application/pdf' }); const u = URL.createObjectURL(b); if (!window.open(u, '_blank')) download(b, p.name); }
+  };
+  $('form', s).onsubmit = (e) => { e.preventDefault(); const f = e.target; p.tag = f.tag.value; p.date = f.date.value; p.cap = f.cap.value.trim(); put('dos', D); closeSheet(); render(); };
+}
+// 📄 le PDF pour l'assurance : page 1 = le sinistre, puis les photos (2 ou 4 par page) avec étiquette, date et légende
+async function dosPdf(id, per = 4) {
+  const I = dosInfo(id), D = I.D, s = S.db.soc || {}, P = makePdf(), M = 40, W = P.W, H = P.H, ink = [0.106, 0.18, 0.294], grey = [0.4, 0.4, 0.4], logo = await logoJpeg();
+  const r = get('res', I.res) || {}, c = get('cli', I.cli), ph = dosPhotos(D), imgs = ph.filter((p) => p.kind === 'img'), pdfs = ph.filter((p) => p.kind === 'pdf');
+  let y = M, x0 = M;
+  if (logo) { const h = 46, w = Math.min(120, logo.w * h / logo.h); P.image(M, y, w, h, logo.bytes, logo.w, logo.h); x0 = M + w + 12; }
+  P.text(x0, y + 12, clean(s.nom || ''), { size: 12, bold: true, color: ink });
+  P.text(x0, y + 26, clean(s.adresse || ''), { size: 8.5 });
+  P.text(x0, y + 37, clean([s.email, s.tel, s.tva].filter(Boolean).join(' · ')), { size: 8.5 });
+  P.text(W - M, y + 12, clean(t('Dossier photos')), { size: 9, align: 'right', color: grey });
+  P.text(W - M, y + 26, dmy(today()), { size: 9, align: 'right', color: grey });
+  y += 62; P.line(M, y, W - M, y, { w: 1.4, color: ink }); y += 24;
+  y += P.wrap(M, y, clean(t('Demande de prise en charge — photos de la réparation')), W - 2 * M, { size: 14, bold: true, color: ink }) + 10;
+  const rows = [[t('Notre dossier'), dosNo(id)], [t('Votre référence'), I.refAss], [t('N° de police'), I.police], [t('Résidence'), [r.nom, resAddr(r)].filter(Boolean).join(' — ')], [t('Syndic / gérance'), synName(I.syn)],
+    [t('Sinistré'), c ? [c.nom, t(CLI_TYPES[c.type] || ''), c.tel, c.email].filter(Boolean).join(' · ') : ''], [t('Date du sinistre'), I.dateSin ? dmy(I.dateSin) : ''], [t('Photos'), String(imgs.length)],
+    [t('Pièces jointes (PDF)'), pdfs.map((p) => p.name).join(', ')]].filter(([, v]) => v);
+  for (const [l, v] of rows) { P.text(M, y, clean(l), { size: 9.5, bold: true, color: grey }); y += P.wrap(M + 150, y, clean(v), W - 2 * M - 150, { size: 10.5, bold: l === t('Notre dossier') }) + 6; }
+  if (I.objet) { y += 6; P.text(M, y, clean(t('Description')), { size: 9.5, bold: true, color: grey }); y += 16; y += P.wrap(M, y, clean(I.objet), W - 2 * M, { size: 10.5 }) + 6; }
+  const cols = per === 4 ? 2 : 1, rowsN = 2, gap = 14, capH = 30, top = M + 10, bot = H - M - 30;
+  const cw = (W - 2 * M - gap * (cols - 1)) / cols, ch = (bot - top - gap * (rowsN - 1)) / rowsN - capH;
+  for (let i = 0; i < imgs.length; i++) {
+    const k = i % (cols * rowsN); if (k === 0) P.page();
+    const cx = M + (k % cols) * (cw + gap), cy = top + Math.floor(k / cols) * (ch + capH + gap), p = imgs[i];
+    const bytes = await C.readFile(p.fid), sc = Math.min(cw / p.w, ch / p.h), w = p.w * sc, h = p.h * sc;
+    P.rect(cx, cy, cw, ch, { fill: [0.96, 0.96, 0.96] });
+    P.image(cx + (cw - w) / 2, cy + (ch - h) / 2, w, h, bytes, p.w, p.h);
+    P.text(cx, cy + ch + 13, clean(`${t('Photo')} ${i + 1}` + (p.tag ? ' · ' + t(PH_TAGS[p.tag]) : '') + (p.date ? ' · ' + dmy(p.date) : '')), { size: 9, bold: true, color: ink });
+    if (p.cap) { let v = clean(p.cap); while (v && textWidth(v, 8.5) > cw) v = v.slice(0, -1); P.text(cx, cy + ch + 25, v.length < clean(p.cap).length ? v.slice(0, -1) + '…' : v, { size: 8.5 }); }
+  }
+  const n = P.count();
+  for (let i = 0; i < n; i++) { P.onPage(i); P.text(M, H - 24, clean(`${s.nom || 'LGR · Lux Gestion Résidences'} — ${t('Notre dossier')} ${dosNo(id)}`), { size: 7.5, color: [0.5, 0.5, 0.5] }); P.text(W - M, H - 24, `${t('Page')} ${i + 1} / ${n}`, { size: 7.5, align: 'right', color: [0.5, 0.5, 0.5] }); }
+  return new Blob([P.bytes()], { type: 'application/pdf' });
+}
+function dosPdfForm(id) {
+  const D = get('dos', id) || {}, ph = dosPhotos(D), nImg = ph.filter((p) => p.kind === 'img').length, pdfs = ph.filter((p) => p.kind === 'pdf');
+  const name = `${dosNo(id)}-photos.pdf`;
+  const s = sheet(`<h3>📄 ${esc(t('PDF pour l’assurance'))}</h3><p class="mut small">${esc(t('Page 1 : votre société, la résidence, le sinistré, la date et la description. Puis les photos avec leur étiquette, leur date et leur légende.'))}</p>
+    ${nImg ? '' : `<p class="err">${esc(t('Pas encore de photo dans ce dossier.'))}</p>`}
+    <div class="typepick"><label class="chip"><input type="radio" name="per" value="2" hidden>${esc(t('2 photos par page'))}</label><label class="chip on"><input type="radio" name="per" value="4" checked hidden>${esc(t('4 photos par page'))}</label></div>
+    ${pdfs.length ? `<p class="small">📎 ${esc(t('Les PDF du dossier partent avec : {0}', pdfs.map((p) => p.name).join(', ')))}</p>` : ''}
+    <div class="row end wrap"><button class="btn g" data-a="x">${esc(t('Fermer'))}</button><button class="btn g" data-a="dl">⬇️ ${esc(t('Télécharger'))}</button><button class="btn g" data-a="pr">🖨️ ${esc(t('Imprimer'))}</button><button class="btn" data-a="send">📤 ${esc(t('Envoyer'))}</button></div>`);
+  s.addEventListener('change', (e) => { if (e.target.name === 'per') $$('.typepick .chip', s).forEach((c) => c.classList.toggle('on', c.querySelector('input').checked)); });
+  s.onclick = async (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'x') return closeSheet();
+    const per = Number($('[name=per]:checked', s).value);
+    a.disabled = true; toast(t('Préparation…'));
+    try {
+      const blob = await dosPdf(id, per);
+      if (a.dataset.a === 'dl') download(blob, name);
+      if (a.dataset.a === 'pr') { const u = URL.createObjectURL(blob); if (!window.open(u, '_blank')) download(blob, name); }
+      if (a.dataset.a === 'send') {
+        const att = await Promise.all(pdfs.map(async (p) => [new Blob([await C.readFile(p.fid)], { type: 'application/pdf' }), p.name]));
+        await share([[blob, name], ...att], t('Dossier {0} — photos de la réparation', dosNo(id)));
+        const R = get('dos', id); if (R && !R.sentAt) { R.sentAt = today(); put('dos', R); }
+        closeSheet(); render();
+      }
+    } catch (x) { console.error(x); toast(t('Erreur : {0}', x.message)); }
+    a.disabled = false;
+  };
 }
 
 // ── 🛡️ Assurances : prises en charge (PDF) liées au syndic / à la résidence / au client et au dossier d'intervention ──
@@ -1325,6 +1533,15 @@ async function onClick(e) {
     case 'newcli': cliForm({ res: a.dataset.res || '' }); break;
     case 'editcli': cliForm(get('cli', id)); break;
     case 'mergecli': mergeCli(id); break;
+    case 'dosnew': newDossier(a.dataset.res || ''); break;
+    case 'dosopen': location.hash = '#/dossier/' + id; break;
+    case 'dospdf': dosPdfForm(id); break;
+    case 'doslink': dosLinkForm(id); break;
+    case 'dossent': case 'dosunsent': { const R = get('dos', id); if (R) { R.sentAt = k === 'dossent' ? today() : ''; put('dos', R); } break; }
+    case 'dqcli': { const fm = $('form[data-f=dos]'); cliForm({ res: fm.res.value }, (x) => { fm.cli.innerHTML = cliOptions(fm.res.value, x.id); }); break; }
+    case 'phedit': phEditForm(id, a.dataset.f); break;
+    case 'phdel': if (await ask('Retirer cette photo du dossier ? (vous pourrez la remettre)', { ok: 'Retirer', danger: true })) { const R = get('dos', id), q = (R.photos || []).find((x) => x.fid === a.dataset.f); if (q) { q.del = Date.now(); put('dos', R); } } break;
+    case 'phrestore': { const R = get('dos', id); (R.photos || []).forEach((x) => { delete x.del; }); put('dos', R); break; }
     case 'acli': e.preventDefault(); AF = { ...AF, cli: id }; saveA(); location.hash = '#/ass'; render(); break;
     case 'aclear': AF = { ...AF, per: 'all', y: new Date().getFullYear(), syn: '', res: '', cli: '', cie: '', st: '' }; saveA(); render(); break;
     case 'axls': download(assXlsx(AF), assFname(AF, 'xlsx')); break;
