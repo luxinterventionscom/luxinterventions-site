@@ -10,7 +10,7 @@ import { xlsxBlob } from '../ares/xlsx.js';
 import { makePdf, textWidth } from '../ares/pdfmini.js';
 import { passphraseStrength } from '../ares/crypto.js';
 
-export const VERSION = '1.6.4';
+export const VERSION = '1.6.5';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -211,7 +211,7 @@ function side() {
     ${n('docs')}<img class="navimg" src="./icons/docs-96.webp" alt=""> ${esc(t('Documents'))}</a>${n('syndics')}🏢 ${esc(t('Syndics & gérances'))}</a>${n('residences')}<img class="navimg" src="./icons/res-96.webp" alt=""> ${esc(t('Résidences'))}</a>${n('dossiers')}<img class="navimg" src="./icons/dos-96.webp" alt=""> ${esc(t('Dossiers d’intervention'))}</a>${n('relier')}🧩 ${esc(t('À relier'))}${(() => { const k = alone().length; return k ? ` <span class="navc">${k}</span>` : ''; })()}</a>${n('ass')}<img class="navimg" src="./icons/ass-96.webp" alt=""> ${esc(t('Assurances'))}</a>${n('clients')}<img class="navimg" src="./icons/cli-96.webp" alt=""> ${esc(t('Clients'))}</a>${n('import')}📥 ${esc(t('Importer'))}</a>${n('recap')}<img class="navimg" src="./icons/recap-96.webp" alt=""> ${esc(t('Récapitulatifs'))}</a>${n('stats')}<img class="navimg" src="./icons/stats-96.webp" alt=""> ${esc(t('Statistiques'))}</a>
     ${(() => { const syns = live('syn').sort((a, b) => a.nom.localeCompare(b.nom)), cnt = {}, shut = !!ls.get('lgrSynShut', false); live('doc').forEach((d) => { cnt[d.syn] = (cnt[d.syn] || 0) + 1; });
       return `<button class="sec secbtn" data-a="togsyn" aria-expanded="${!shut}"><span class="car">${shut ? '▸' : '▾'}</span> ${esc(t('Mes syndics'))} <span class="mut">· ${syns.length}</span></button>${shut ? '' : `<div class="synlist">${syns.map((x) => `<a class="nav sm${F.syn === x.id && r === 'docs' ? ' on' : ''}" href="#/docs" data-a="fsyn" data-id="${x.id}">${esc(x.nom)} <span class="mut">· ${cnt[x.id] || 0}</span></a>`).join('') || `<div class="mut small pad">${esc(t('Aucun pour l’instant'))}</div>`}</div>`}`; })()}
-    <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
+    <div class="grow"></div>${syncBadge()}${n('reglages')}⚙️ ${esc(t('Réglages'))}</a><button class="nav out" data-a="lock">🚪 ${esc(t('Se déconnecter'))}</button><div class="ver">LGR v${VERSION}</div><div class="ver" style="font-size:9.5px;opacity:.7">Conception · Giovanni Luca Desiati · ALJADY RECORDS LTD</div><button class="mout" data-a="lock" aria-label="${esc(t('Se déconnecter'))}">🚪</button>`;
 }
 function syncBadge() {
   const m = S.meta || {};

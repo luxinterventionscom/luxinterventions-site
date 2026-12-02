@@ -903,7 +903,7 @@ function render() {
       ${d.regles.extra ? `<p style="margin:8px 0 4px"><b>${esc(t.hr.rulesExtra)}</b></p><p class="pre" style="margin:0">${esc(d.regles.extra)}</p>` : ''}
       ${lu ? `<p class="ok" style="margin:10px 0 0">✓ ${esc(t.hr.rulesOk)} ${esc(fmt(lu))}</p>` : `<button class="btn block" style="margin-top:12px" data-rules-ok="1">${esc(t.hr.rulesAccept)}</button>`}${rgpd}${info}</details></div>`);
     else out.push(`<div class="card" id="rules"><details><summary><h2 style="display:inline">🔒 ${esc(t.rgpdT)}</h2></summary>${rgpd}${info}</details></div>`);
-    out.push(`<p class="meta" style="text-align:center;font-size:11px;margin:8px 0 0">${esc(d.gv ? 'v' + d.gv : 'v < 2.57')}</p>`); // version de l'app de gestion (dépannage)
+    out.push(`<p class="meta" style="text-align:center;font-size:11px;margin:8px 0 0">${esc(d.gv ? 'v' + d.gv : 'v < 2.57')}<br><span style="opacity:.6">Conception · Giovanni Luca Desiati · ALJADY RECORDS LTD</span></p>`); // version de l'app de gestion (dépannage)
     out.push(`<p style="text-align:center;margin:14px 0 6px"><button class="btn sec" data-logout="1">🚪 ${esc(ft.out)}</button></p>`);
   }
   const keepMap = document.querySelector('#mapBox iframe');
