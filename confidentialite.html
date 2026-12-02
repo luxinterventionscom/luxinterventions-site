@@ -21,7 +21,7 @@
 <main>
   <div class="eyebrow">RGPD</div>
   <h1>Politique de confidentialité</h1>
-  <p class="updated">Dernière mise à jour : 19 octobre 2026</p>
+  <p class="updated">Dernière mise à jour : 2 décembre 2026</p>
 
   <section class="card">
     <h2>1. En bref</h2>
@@ -68,16 +68,22 @@
             <td>3 ans après le dernier contact ; pièces comptables (devis, factures) : 10 ans</td>
           </tr>
           <tr>
-            <td><b>Portail Syndic / Gérance</b></td>
-            <td>Comptes utilisateurs (nom, email, téléphone, rôle), résidences (adresse, informations d'accès, contact sur place), demandes, messages, photos, abonnement aux notifications</td>
-            <td>Exécution du contrat avec la gérance (art. 6.1.b) ; intérêt légitime à joindre les personnes sur place (art. 6.1.f)</td>
-            <td>Durée du partenariat + 3 ans ; historique d'interventions lié à la facturation : 10 ans</td>
+            <td><b>Application LuxInterventions</b> (demande d'intervention ou de devis, sans compte)</td>
+            <td>Vos coordonnées, l'adresse et l'étage du lieu, la description, les photos et, pour un devis accepté, votre signature. Ces données restent <b>sur votre téléphone</b> : elles ne sont envoyées à LuxInterventions que lorsque vous envoyez une demande ou un devis signé</td>
+            <td>Mesures précontractuelles et exécution du contrat (art. 6.1.b)</td>
+            <td>Sur le téléphone : jusqu'à ce que vous les effaciez ; chez LuxInterventions : comme les demandes d'intervention (3 ans ; devis et factures : 10 ans)</td>
           </tr>
           <tr>
             <td><b>Gestion locative NOBIS s.a.r.l.</b> (outil interne, non public)</td>
             <td>Identité et coordonnées des locataires, bail, loyers et paiements, documents</td>
             <td>Exécution du bail (art. 6.1.b) ; obligations légales et comptables (art. 6.1.c)</td>
             <td>Durée du bail + 10 ans</td>
+          </tr>
+          <tr>
+            <td><b>Gestion des devis, rapports, factures et sinistres</b> Ares Invest S.A. (outil interne, non public)</td>
+            <td>Coordonnées des syndics, gérances et résidences ; nom et coordonnées des clients (propriétaires, locataires, copropriétés) ; devis, rapports, factures, photos des réparations, prises en charge des assurances</td>
+            <td>Exécution du contrat (art. 6.1.b) ; obligations légales et comptables (art. 6.1.c)</td>
+            <td>Pièces comptables (devis, factures) : 10 ans ; autres données : durée de la relation + 3 ans</td>
           </tr>
           <tr>
             <td><b>App des locataires NOBIS s.a.r.l.</b> (espace personnel du locataire, messages de la maison)</td>
@@ -104,7 +110,7 @@
             <td>Jusqu'à la désactivation des notifications ou la fin de l'accès à l'app</td>
           </tr>
           <tr>
-            <td><b>Annonces des partenaires</b> (publicité dans les apps et le portail) et leurs statistiques</td>
+            <td><b>Annonces des partenaires</b> (publicité dans les apps) et leurs statistiques</td>
             <td>Statistiques entièrement anonymes : par annonce, par jour, par app et par langue de l'app, le nombre de vues (une fois par jour et par téléphone) et de touchers (carte, appel, site, vidéo). Aucun nom, aucune adresse, aucun identifiant de l'appareil. L'adresse IP n'est utilisée que sous forme d'empreinte, pour limiter les abus</td>
             <td>Intérêt légitime à financer le service et à rendre compte aux annonceurs (art. 6.1.f)</td>
             <td>Compteurs : 400 jours ; empreinte anti-abus : 1 heure</td>
@@ -130,10 +136,9 @@
     <h2>4. Qui reçoit vos données</h2>
     <ul>
       <li>L'équipe LuxInterventions et, pour la seule réalisation d'une intervention, l'artisan partenaire qui s'en charge.</li>
-      <li>Dans le portail, les membres de votre gérance ne voient que les résidences et demandes de leur gérance.</li>
       <li>Nos prestataires techniques, agissant sur nos instructions :
         <ul>
-          <li><b>Cloudflare, Inc.</b> — serveur applicatif et stockage du portail et des photos ;</li>
+          <li><b>Cloudflare, Inc.</b> — serveur applicatif et stockage chiffré des applications et des photos ;</li>
           <li><b>GitHub, Inc.</b> — hébergement des pages du site (aucune donnée de formulaire n'y est stockée) ;</li>
           <li><b>Gandi SAS</b> (France) — messagerie email ;</li>
           <li>les services de notification de votre navigateur (Google, Apple, Mozilla, Microsoft) — uniquement si vous activez les notifications ; le contenu leur est transmis chiffré.</li>
@@ -150,9 +155,8 @@
     <h2>5. Sécurité</h2>
     <ul>
       <li>Toutes les communications sont chiffrées (HTTPS).</li>
-      <li>Les mots de passe du portail ne sont jamais stockés en clair.</li>
-      <li>L'accès au portail se fait uniquement sur invitation personnelle.</li>
-      <li>Les données de gestion locative sont chiffrées de bout en bout (AES-256) : elles ne sont lisibles qu'avec la clé d'accès du gestionnaire.</li>
+      <li>L'accès aux applications de gestion se fait uniquement avec une clé personnelle, qui n'est jamais stockée en clair.</li>
+      <li>Les données de gestion locative sont chiffrées de bout en bout (AES-256) : elles ne sont lisibles qu'avec la clé d'accès du gestionnaire. Il en va de même pour l'outil interne de gestion des devis, rapports et factures.</li>
       <li>L'espace de chaque locataire et les messages de la maison sont chiffrés de la même façon : l'hébergeur ne voit que des données illisibles ; seuls le locataire concerné, les habitants de son logement (pour les messages) et le gestionnaire ont la clé.</li>
     </ul>
   </section>
@@ -160,9 +164,9 @@
   <section class="card">
     <h2>6. Cookies et stockage local</h2>
     <p>Le site n'utilise <b>aucun cookie publicitaire ni de mesure d'audience</b>, et ne fait appel à aucun service tiers de suivi. Les polices de caractères sont hébergées sur notre propre site.</p>
-    <p>Le portail et l'application enregistrent sur votre appareil (stockage local du navigateur) uniquement ce qui est nécessaire à leur fonctionnement : votre session de connexion et, pour l'usage hors ligne, une copie de l'application. Ce stockage est strictement nécessaire et ne requiert pas de consentement. La déconnexion l'efface.</p>
+    <p>Les applications enregistrent sur votre appareil (stockage local du navigateur) uniquement ce qui est nécessaire à leur fonctionnement : votre session de connexion et, pour l'usage hors ligne, une copie de l'application ; l'application LuxInterventions y garde aussi vos demandes. Ce stockage est strictement nécessaire et ne requiert pas de consentement. La déconnexion l'efface.</p>
     <h3>Contenus de tiers dans les apps</h3>
-    <p>Les apps des locataires et de l'équipe et le portail peuvent afficher une carte <b>Google Maps</b>, la vidéo d'une annonce (YouTube en mode « confidentialité renforcée », TikTok, Instagram, Facebook ou Vimeo) et la barre des cours crypto de <b>TradingView</b> (pas dans l'app de gestion). Ces contenus sont affichés dans des cadres séparés : ils n'ont accès à aucune donnée des apps. La barre TradingView est même servie depuis un autre domaine que le nôtre. Ces sociétés peuvent toutefois utiliser leurs propres cookies ou stockages dans leur cadre, selon leurs politiques de confidentialité.</p>
+    <p>Les apps des locataires et de l'équipe peuvent afficher une carte <b>Google Maps</b>, la vidéo d'une annonce (YouTube en mode « confidentialité renforcée », TikTok, Instagram, Facebook ou Vimeo) et la barre des cours crypto de <b>TradingView</b> (pas dans l'app de gestion). Ces contenus sont affichés dans des cadres séparés : ils n'ont accès à aucune donnée des apps. La barre TradingView est même servie depuis un autre domaine que le nôtre. Ces sociétés peuvent toutefois utiliser leurs propres cookies ou stockages dans leur cadre, selon leurs politiques de confidentialité.</p>
     <p>Les apps gardent aussi sur l'appareil, pour fonctionner : la langue choisie, les sections ouvertes ou fermées, les annonces déjà vues dans la journée (pour ne les compter qu'une fois) et les envois en attente de réseau.</p>
   </section>
 
@@ -175,7 +179,7 @@
 
   <section class="card">
     <h2>8. Modifications</h2>
-    <p>Cette politique peut évoluer, notamment avec les nouvelles fonctions du portail et des applications. La date de dernière mise à jour figure en haut de la page.</p>
+    <p>Cette politique peut évoluer, notamment avec les nouvelles fonctions des applications. La date de dernière mise à jour figure en haut de la page.</p>
   </section>
 </main>
 
