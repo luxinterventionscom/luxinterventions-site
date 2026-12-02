@@ -3,8 +3,8 @@
 // Les données (demandes, devis, signatures) restent UNIQUEMENT sur ce téléphone (localStorage) ; 📦 sauvegarde / import.
 // Les photos et signatures passent par le Worker du site (PUT /api/upload/<id>/<1|2|3>), comme les formulaires du site.
 import { luxMail, LUX_TEL, LUX_TEL_TXT } from './mail.js';
-import { tr } from './i18n.js?v=1.5.1';
-import { ic, SVC_IC } from './icons.js?v=1.5.1';
+import { tr } from './i18n.js?v=1.5.2';
+import { ic, SVC_IC } from './icons.js?v=1.5.2';
 
 // 🎨 3 thèmes au choix du client (dans « Moi ») : Classique · Nuit · Prestige — gardé sur le téléphone
 const THEMES = { classique: ['Classique', '#1B2E4B', '#E8723A', '#F7F5F0'], nuit: ['Nuit', '#0A111D', '#F08A4B', '#17243A'], prestige: ['Prestige', '#101D30', '#B8913F', '#FBF8F1'] };
@@ -42,7 +42,7 @@ if (langBar) {
   langBar.addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (!b || b.dataset.lang === LANG) return; try { localStorage.setItem('luxappLang', b.dataset.lang); } catch { /* */ } location.reload(); });
 }
 
-const APP_V = '1.5.1'; // version du logiciel (la même dans app.html ?v= et app-sw.js)
+const APP_V = '1.5.2'; // version du logiciel (la même dans app.html ?v= et app-sw.js)
 const WORKER = 'https://luxinterventions-hitcounter.weathered-tree-cfd3.workers.dev';
 const KEY = 'luxapp';
 // mêmes services, textes et étiquettes que le site (index.html, section Services) : [clé, nom, icône, couleur, nom court, description, étiquette]
@@ -294,7 +294,7 @@ const SCREENS = {
       <p class="sub">LuxInterventions coordonne des interventions techniques pour gérances, syndics et particuliers au Luxembourg et dans la Grande Région.</p>
       ${SERVICES.map(([k, n, e, c, , d, t]) => `<button class="row" data-act="go" data-to="#/info/${k}"><i>${ic(SVC_IC[k])}</i><span class="g"><b>${esc(n)}</b><small>${esc(d || 'Sur demande')}</small></span>${t ? `<span class="bd b-envoyee">${esc(t)}</span>` : ''}</button>`).join('')}
       ${centralBox()}
-      <p class="sub" style="text-align:center;margin-top:18px">Version du logiciel : <b>App LuxInterventions v${APP_V}</b></p>`;
+      <p class="sub" style="text-align:center;margin-top:18px">Version du logiciel : <b>App LuxInterventions v${APP_V}</b><br><span style="font-size:11px;opacity:.55">Conception · Giovanni Luca Desiati · ALJADY RECORDS LTD</span></p>`;
   },
   info(k) {
     const s = svc(k); nav('infos'); setSub(s[1]);
@@ -340,7 +340,7 @@ const SCREENS = {
       <div class="sec">Contacter LuxInterventions</div>
       ${sendBtns('contact')}
       ${centralBox()}
-      <p class="sub" style="text-align:center;margin-top:18px">App LuxInterventions · v${APP_V}</p>`;
+      <p class="sub" style="text-align:center;margin-top:18px">App LuxInterventions · v${APP_V}<br><span style="font-size:11px;opacity:.55">Conception · Giovanni Luca Desiati · ALJADY RECORDS LTD</span></p>`;
   },
   edit() {
     nav('moi'); setSub('Mes coordonnées'); const m = db.me;

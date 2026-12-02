@@ -27,7 +27,7 @@ scrollHintInit();
 import { xlsxBlob } from './xlsx.js';
 import { newEspaceId, newEspaceKey, sealJson, openJson, sealBytes, newOwnerKeys, openFromTenant, sealForOwner, unb64u, b64u, newAccessCode, codeHash, wrapWithCode } from './espace-crypto.js';
 
-const VERSION = '2.327.0';
+const VERSION = '2.328.0';
 const API = document.querySelector('meta[name="ares-api"]').content;
 let firstOpen = true;
 // 🌐 numéro de la centrale : …/central-ogl/?<id> ou l'ancien …/locataires.html?t=<id> (gardé sur cet appareil)
@@ -2137,7 +2137,7 @@ function renderView() {
   if (!view || !vault.unlocked) return;
   const active = document.activeElement;
   const keepSearch = active && active.name === 'search' ? active.selectionStart : null;
-  setHtml(view, html`${tenantBanner()}${VIEWS[ui.route]()}<div style="text-align:center;margin:28px 0 8px"><button class="btn ghost" data-action="lock">🚪 Se déconnecter</button> <span class="tiny muted" data-notr>v${VERSION}</span><p class="tiny muted" style="margin:4px 0 0">La centrale se ferme : il faudra la clé pour rouvrir</p><p class="tiny" data-notr="1" style="margin:8px 0 0;color:#9a968c">v${VERSION}</p></div>`); // 🚪 en bas de chaque page, comme dans les apps ; version en gris
+  setHtml(view, html`${tenantBanner()}${VIEWS[ui.route]()}<div style="text-align:center;margin:28px 0 8px"><button class="btn ghost" data-action="lock">🚪 Se déconnecter</button> <span class="tiny muted" data-notr>v${VERSION}</span><p class="tiny muted" style="margin:4px 0 0">La centrale se ferme : il faudra la clé pour rouvrir</p><p class="tiny" data-notr="1" style="margin:8px 0 0;color:#9a968c">v${VERSION} · Conception · Giovanni Luca Desiati · ALJADY RECORDS LTD</p></div>`); // 🚪 en bas de chaque page, comme dans les apps ; version en gris
   enhanceFolds(view, '', false);
   updateBadge();
   if (keepSearch != null) {
@@ -2976,7 +2976,7 @@ const VIEWS = {
   <div class="section-label">Langue</div>
   <div class="lang-mini" data-notr="1" role="group" aria-label="Langue">${['fr', 'de', 'en', 'it', 'pt', 'es'].filter((k) => LANGS[k]).map((k) => html`<button type="button" data-action="set-lang" data-id="${k}" title="${LANGS[k]}" aria-pressed="${LANG === k}">${k.toUpperCase()}</button>`)}</div>
   <p class="tiny muted" style="margin-top:4px">Les quittances, reçus et relances aux locataires restent en français (documents officiels).</p>
-  <p class="tiny muted" style="margin-top:28px;text-align:center"><span data-notr="1">CENTRAL-OGL · ${legalLine()}</span> · v${VERSION} · données chiffrées AES-256-GCM de bout en bout</p>`;
+  <p class="tiny muted" style="margin-top:28px;text-align:center"><span data-notr="1">CENTRAL-OGL · ${legalLine()}</span> · v${VERSION} · données chiffrées AES-256-GCM de bout en bout<br><span data-notr="1">Conception · Giovanni Luca Desiati · ALJADY RECORDS LTD</span></p>`;
   }
 };
 
