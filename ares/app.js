@@ -27,7 +27,7 @@ scrollHintInit();
 import { xlsxBlob } from './xlsx.js';
 import { newEspaceId, newEspaceKey, sealJson, openJson, sealBytes, newOwnerKeys, openFromTenant, sealForOwner, unb64u, b64u, newAccessCode, codeHash, wrapWithCode } from './espace-crypto.js';
 
-const VERSION = '2.328.0';
+const VERSION = '2.329.0';
 const API = document.querySelector('meta[name="ares-api"]').content;
 let firstOpen = true;
 // 🌐 numéro de la centrale : …/central-ogl/?<id> ou l'ancien …/locataires.html?t=<id> (gardé sur cet appareil)
@@ -1057,6 +1057,7 @@ function testPlan() {
 // ⭐ « Vrai — à conserver » : posé à la main sur les vraies fiches ; « 🧹 Supprimer les données de test » ne touche jamais
 // à une fiche ⭐ ni à ce qui en dépend (son logement, son immeuble, ses paiements, documents, travaux).
 // Chaque personne (locataire, ouvrier, client) se marque une à une : un faux locataire dans un vrai immeuble part.
+const VRAI_COLS = ['immeubles', 'locataires', 'intervenants', 'hotes'];
 const vraiBtn = (c, r) => (r && r.id ? html`<button type="button" class="vrai ${r.vrai ? 'on' : ''}" data-action="vrai-tog" data-c="${c}" data-id="${r.id}" title="⭐ Vrai — à conserver">${r.vrai ? '⭐ Vrai' : '☆ Test ?'}</button>` : '');
 const annLog = () => (vault.get('reglages', 'annLog') || {}).list || [];
 // 🎧 Centralino : tous les messages reçus, par catégorie, avec un lien direct vers la conversation
@@ -2946,6 +2947,7 @@ const VIEWS = {
     <button class="row" data-action="lock">${icon('lock')}<span class="grow title">Verrouiller maintenant</span></button>
     ${vault.op ? '' : html`<button class="row" data-action="arch-start">${icon('archive')}<span class="grow"><span class="title" style="display:block">🗄️ Archiver</span><span class="meta">Ranger les interventions, devis et activité terminés ou de test : gardés, plus affichés (vous choisissez quoi et jusqu’à quelle date)</span></span></button>`}
     ${((vault.get('reglages', 'archives') || {}).list || []).length ? html`<button class="row" data-action="arch-toggle">${icon('eye')}<span class="grow"><span class="title" style="display:block">${showArch ? '🙈 Cacher les archives' : '👁 Voir les archives'}</span><span class="meta">${(() => { const l = vault.get('reglages', 'archives').list, a = l[l.length - 1]; return `${l.length} archivage${l.length > 1 ? 's' : ''} · dernier : ${fmtDateTime(a.at)} · ${a.by || ''}`; })()}${showArch ? ' · affichées en ce moment' : ''}</span></span></button>` : ''}
+    ${vault.op ? '' : (() => { const n = VRAI_COLS.reduce((a, c) => a + vault.list(c).filter((x) => !x.vrai).length, 0); return n ? html`<button class="row" data-action="vrai-all">${icon('check')}<span class="grow"><span class="title" style="display:block">⭐ Marquer toutes les fiches comme vraies (${n})</span><span class="meta">Immeubles, locataires, ouvriers, clients : tout devient « ⭐ Vrai — à conserver » et ne sera jamais effacé comme test</span></span></button>` : ''; })()}
     ${vault.op ? '' : html`<button class="row" data-action="test-clean">${icon('trash')}<span class="grow"><span class="title" style="display:block">🧹 Supprimer les données de test</span><span class="meta">Garde tout ce qui est marqué ⭐ « Vrai » (et ce qui en dépend) ; sauvegarde chiffrée automatique avant</span></span></button>`}
     <button class="row" data-action="wipe-all">${icon('trash')}<span class="grow"><span class="title red" style="display:block">Effacer toutes les données</span><span class="meta">Immeubles, locataires, paiements, documents — sur tous les appareils</span></span></button>
     <button class="row" data-action="forget">${icon('trash')}<span class="grow"><span class="title red" style="display:block">Oublier cet appareil</span><span class="meta">Efface la copie chiffrée locale (les données restent sur le serveur)</span></span></button>
@@ -4801,6 +4803,13 @@ const ACTIONS = {
     toast(on ? '⭐ Gardé pour toujours : « Supprimer les données de test » n’y touchera pas' : '☆ Plus protégé');
   },
 
+  async 'vrai-all'() {
+    const todo = VRAI_COLS.flatMap((c) => vault.list(c).filter((x) => !x.vrai).map((x) => [c, x.id]));
+    if (!todo.length) return toast('Toutes les fiches sont déjà ⭐ « Vrai »');
+    if (!(await confirmBox(`Marquer ${todo.length} fiche(s) comme ⭐ « Vrai » ?`, { ok: '⭐ Tout marquer', detail: 'Immeubles, locataires, ouvriers et clients : ils seront gardés pour toujours, « Supprimer les données de test » n’y touchera plus. Une fiche peut être remise en « ☆ Test ? » une à une.' }))) return;
+    await vault.mutate((tx) => { for (const [c, id] of todo) tx.put(c, { id, vrai: true }); }, '⭐ Toutes les fiches marquées « vrai »', todo.length + ' fiches');
+    toast(`⭐ ${todo.length} fiche(s) gardées pour toujours`); renderView();
+  },
   'test-clean': () => openSheet('test-clean'),
 
   async 'test-clean-do'() {
