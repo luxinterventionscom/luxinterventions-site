@@ -300,6 +300,8 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 .metric .val { font-size: 24px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .metric .sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .metric.hero { grid-column: 1 / -1; }
+.metric-btn { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; transition: border-color .15s, transform .15s; }
+.metric-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
 .metric.hero .val { font-size: 30px; }
 
 .progress { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
