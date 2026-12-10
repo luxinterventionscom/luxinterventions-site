@@ -27,7 +27,7 @@ scrollHintInit();
 import { xlsxBlob } from './xlsx.js';
 import { newEspaceId, newEspaceKey, sealJson, openJson, sealBytes, newOwnerKeys, openFromTenant, sealForOwner, unb64u, b64u, newAccessCode, codeHash, wrapWithCode } from './espace-crypto.js';
 
-const VERSION = '2.329.0';
+const VERSION = '2.330.0';
 const API = document.querySelector('meta[name="ares-api"]').content;
 let firstOpen = true;
 // 🌐 numéro de la centrale : …/central-ogl/?<id> ou l'ancien …/locataires.html?t=<id> (gardé sur cet appareil)
@@ -1220,6 +1220,40 @@ function yearStats(l, y) {
   }
   return { due, dueNow, paid, rest, upcoming, collected: dueNow - rest };
 }
+// 📋 Tous les mois échus encore dus (toutes années), depuis le 1er paiement noté ou janvier de cette année
+function arrearsOf(l) {
+  const now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1;
+  let start = ym(cy, 1);
+  for (const p of paysOf(l.id)) start = Math.min(start, ym(p.y, p.m));
+  if (l.debut) start = Math.max(start, ymOf(l.debut));
+  const out = [];
+  for (let k = start; k <= ym(cy, cm); k++) {
+    const y = Math.floor(k / 12), m = (k % 12) + 1;
+    if (!isDue(l, y, m)) continue;
+    const st = payState(l, y, m);
+    if (st.rest > 0.009) out.push({ y, m, rest: st.rest, part: st.state === 'part' });
+  }
+  return out;
+}
+function allArrears() {
+  return vault.list('locataires').map((l) => { const months = arrearsOf(l); return { l, months, total: sum(months, (x) => x.rest) }; })
+    .filter((x) => x.months.length).sort((a, b) => b.total - a.total);
+}
+// 📋 Mois pas encore versés au bailleur, depuis le 1er versement noté ou janvier de cette année
+function ownerArrearsOf(im) {
+  const now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1;
+  let start = ym(cy, 1);
+  for (const v of versementsOf(im.id)) start = Math.min(start, ym(v.y, v.m));
+  if (im.bailDebut) start = Math.max(start, ymOf(im.bailDebut));
+  const missing = [], done = [];
+  for (let k = start; k <= ym(cy, cm); k++) {
+    const y = Math.floor(k / 12), m = (k % 12) + 1;
+    if (!isOwnerDue(im, y, m)) continue;
+    (versement(im.id, y, m) ? done : missing).push({ y, m });
+  }
+  return { missing, done };
+}
+const monthTag = (y, m) => MONTHS[m - 1] + (y !== new Date().getFullYear() ? ' ' + y : '');
 // Paiements enregistrés sur des mois hors des dates du contrat (avant l'entrée, après la fin ou la sortie)
 const outsidePays = (l) => paysOf(l.id).filter((p) => !isDue(l, p.y, p.m)).sort((a, b) => ym(a.y, a.m) - ym(b.y, b.m));
 const firstDay = (y, m) => `${y}-${String(m).padStart(2, '0')}-01`;
@@ -2619,6 +2653,7 @@ const VIEWS = {
           <button class="btn icon sm ghost" data-action="relance" data-id="${l.id}" aria-label="Relancer" title="Relancer">${icon('msg')}</button>
           <button class="btn sm primary" data-action="pay" data-loc="${l.id}" data-y="${y}" data-m="${m}">${icon('check')} Payé</button>
         </div>`)}</div>` : html`<div class="alert" style="background:var(--green-soft);color:var(--green)">${icon('check')}<div>Tous les loyers de ${MONTHS_FULL[m - 1].toLowerCase()} sont encaissés.</div></div>`}
+      <p class="small" style="margin:8px 2px 0;display:flex;gap:16px;flex-wrap:wrap"><a href="#" data-action="open-dus">📋 Voir tous les impayés</a><a href="#" data-action="open-dus-bail">📋 Bailleurs : mois à verser</a></p>
 
       ${ownerTodo.length ? dfold('vers', `À verser aux bailleurs — ${MONTHS_FULL[m - 1]}`, html`${plural(ownerTodo.length, 'bailleur')} · <b>${money(sum(ownerTodo, ownerRent))}</b>`, html`
       <div class="list">${ownerTodo.map((im) => html`<div class="row">
@@ -2874,8 +2909,8 @@ const VIEWS = {
       ${pageHead('Statistiques', 'Vue financière annuelle et depuis l’origine', html`<div style="display:flex;gap:8px;flex-wrap:wrap">${yearSelect(y)}<button class="btn" data-action="print-global">${icon('download')} Imprimer</button><button class="btn primary" data-action="open-rapports">🖨️ Statistiques sur mesure</button></div>`)}
       <div class="metrics">
         <div class="metric"><div class="lbl">Loyers encaissés</div><div class="val green">${money(paid)}</div><div class="sub">${pct(collected, due)}% des ${money(due)} échus</div></div>
-        <div class="metric"><div class="lbl">Impayés à ce jour</div><div class="val ${manquant > 0.009 ? 'red' : ''}">${money(manquant)}</div></div>
-        <div class="metric"><div class="lbl">Versé bailleurs</div><div class="val">${money(verse)}</div></div>
+        <button class="metric metric-btn" data-action="open-dus" title="Voir qui doit encore payer"><div class="lbl">Impayés à ce jour</div><div class="val ${manquant > 0.009 ? 'red' : ''}">${money(manquant)}</div><div class="sub">👆 voir qui doit payer</div></button>
+        <button class="metric metric-btn" data-action="open-dus-bail" title="Voir les bailleurs à payer"><div class="lbl">Versé bailleurs</div><div class="val">${money(verse)}</div><div class="sub">👆 voir qui reste à payer</div></button>
         <div class="metric"><div class="lbl">Réparations & frais</div><div class="val">${money(depTotal)}</div></div>
         <div class="metric"><div class="lbl">Frais fixes</div><div class="val">${money(frais)}</div><div class="sub">${monthsElapsed(y)} mois</div></div>
         <div class="metric"><div class="lbl">Gain des immeubles</div><div class="val">${money(paid - depTotal - verse)}</div><div class="sub">avant frais fixes</div></div>
@@ -3239,6 +3274,40 @@ function relanceText(l, lang) {
 }
 
 const SHEETS = {
+  dus() {
+    const list = allArrears(), tot = sum(list, (x) => x.total);
+    return {
+      title: '📋 Impayés à ce jour',
+      body: html`<p class="small muted" style="margin:0 0 12px">Tous les mois échus pas encore payés (ou payés en partie), toutes années. En tête : qui doit le plus.</p>
+        ${list.length ? html`<div class="alert bad" style="margin-bottom:12px">${icon('alert')}<div><b>${plural(list.length, 'locataire')}</b> · total dû <b>${money(tot)}</b></div></div>
+        <div class="list">${list.map(({ l, months, total }) => html`<div class="row">
+          <button class="avatar" style="border:0;cursor:pointer" data-action="over-loc" data-id="${l.id}">${avIn(l)}</button>
+          <div class="grow"><div class="title">${fullName(l)}${l.sortie ? html` <span class="tiny muted">· parti</span>` : ''}</div><div class="meta">${whereOf(l)}</div>
+            <div class="tiny" style="margin-top:3px">${months.map((x) => html`<span class="badge ${x.part ? 'warn' : 'bad'}" style="margin:2px 3px 0 0" title="${money(x.rest)}">${monthTag(x.y, x.m)}${x.part ? ' ½' : ''}</span>`)}</div></div>
+          <div class="amount red">${money(total)}</div>
+          <button class="btn icon sm ghost" data-action="relance" data-id="${l.id}" aria-label="Relancer" title="Relancer">${icon('msg')}</button>
+        </div>`)}</div>` : html`<div class="alert" style="background:var(--green-soft);color:var(--green)">${icon('check')}<div>Personne ne doit rien : tous les loyers échus sont payés.</div></div>`}
+        <p class="tiny muted" style="margin-top:10px">Rouge = pas payé · orange ½ = payé en partie. Touchez la photo pour ouvrir la fiche, 💬 pour relancer.</p>`,
+    };
+  },
+  'dus-bail'() {
+    const imms = vault.list('immeubles').filter((im) => ownerRent(im)).sort(byAddr);
+    const rows = imms.map((im) => ({ im, ...ownerArrearsOf(im) })).filter((x) => x.missing.length || x.done.length)
+      .sort((a, b) => b.missing.length - a.missing.length);
+    const late = rows.filter((x) => x.missing.length), tot = sum(late, (x) => x.missing.length * ownerRent(x.im));
+    return {
+      title: '📋 Bailleurs — mois à verser',
+      body: html`<p class="small muted" style="margin:0 0 12px">Pour chaque bailleur : les mois déjà versés et ceux qui restent à verser (en rouge). Touchez un mois rouge pour le marquer versé.</p>
+        ${late.length ? html`<div class="alert warn" style="margin-bottom:12px">${icon('key')}<div><b>${plural(late.length, 'bailleur')}</b> à payer · total <b>${money(tot)}</b></div></div>`
+        : html`<div class="alert" style="background:var(--green-soft);color:var(--green);margin-bottom:12px">${icon('check')}<div>Tous les bailleurs sont payés à ce jour.</div></div>`}
+        ${rows.length ? html`<div class="list">${rows.map(({ im, missing, done }) => html`<div class="row" style="align-items:flex-start">
+          <span class="avatar" style="background:var(--amber-soft);color:var(--amber)">${icon('key')}</span>
+          <div class="grow"><div class="title">${im.proprietaire || 'Bailleur'}</div><div class="meta">${im.adresse} · ${money(ownerRent(im))} / mois</div>
+            <div class="tiny" style="margin-top:4px">${missing.map((x) => html`<button class="badge bad" style="margin:2px 3px 0 0;border:0;cursor:pointer;font:inherit" data-action="toggle-vers" data-imm="${im.id}" data-y="${x.y}" data-m="${x.m}" title="Marquer versé">${monthTag(x.y, x.m)} ✓?</button>`)}${done.length ? html`<span class="muted" style="margin-left:4px">versé : ${done.map((x) => monthTag(x.y, x.m)).join(', ')}</span>` : ''}</div></div>
+          <div class="amount ${missing.length ? 'red' : 'green'}">${missing.length ? money(missing.length * ownerRent(im)) : '✓'}</div>
+        </div>`)}</div>` : html`<p class="muted small">Aucun loyer de bailleur enregistré (fiche immeuble → loyer au bailleur).</p>`}`,
+    };
+  },
   'test-clean'() {
     const p = testPlan(), lab = { immeubles: '🏢 Immeubles', logements: '🚪 Logements', locataires: '👤 Locataires', intervenants: '👷 Ouvriers', hotes: '🛎️ Clients hôtel / Airbnb', paiements: '💶 Paiements', documents: '📎 Documents', taches: '🔧 Travaux', collectes: '🗑️ Collectes', depenses: '🧾 Dépenses' };
     const nm = (c, r) => (c === 'locataires' ? fullName(r) : c === 'intervenants' ? [r.prenom, r.nom].filter(Boolean).join(' ') : c === 'immeubles' ? r.adresse : c === 'logements' ? logName(r.id) : c === 'hotes' ? [r.prenom, r.nom].filter(Boolean).join(' ') + (r.chambre ? ' — ' + r.chambre : '') : r.id);
@@ -4735,6 +4804,9 @@ const ACTIONS = {
   'edit-log': (d) => openSheet('log-form', d.id),
   replace: (d) => openSheet('replace-form', d.id),
   'toggle-vers': (d) => toggleVers(d.imm, +d.y, +d.m),
+  'open-dus': () => openSheet('dus'),
+  'open-dus-bail': () => openSheet('dus-bail'),
+  'over-loc': (d) => openOver('loc', d.id),
   'loc-seg': (d) => { ui.locSeg = d.id; if (ui.route === 'locataires') renderView(); else go('locataires'); },
   'imm-seg': (d) => { ui.immSeg = d.id; renderView(); },
   'end-imm': (d) => openSheet('endimm-form', d.id),
