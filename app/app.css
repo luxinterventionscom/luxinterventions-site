@@ -31,6 +31,36 @@ h2 { font: 400 23px/1.15 'DM Serif Display', Georgia, serif; color: var(--ink); 
 .tile > i { display: flex; width: 48px; height: 48px; margin: 0 auto 7px; border-radius: 50%; align-items: center; justify-content: center; background: var(--chip); color: var(--ink); font-style: normal; }
 .tile span { font-size: 11.5px; font-weight: 600; line-height: 1.2; display: block; }
 .tile.soon { opacity: .6; border-style: dashed; box-shadow: none; }
+
+/* 💎 Vitre bombée sur les boutons + vague de lumière cristalline qui passe d'un bouton à l'autre */
+.tile { position: relative; overflow: hidden; isolation: isolate; }
+.tile::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  background: radial-gradient(120% 70% at 50% -10%, rgba(255,255,255,.85) 0%, rgba(255,255,255,.25) 38%, rgba(255,255,255,0) 60%),
+              radial-gradient(90% 60% at 50% 115%, rgba(255,255,255,.35) 0%, rgba(255,255,255,0) 60%);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.9), inset 0 -6px 12px rgba(120,140,170,.10), inset 0 0 0 1px rgba(255,255,255,.35); }
+.tile::after { content: ''; position: absolute; top: -40%; bottom: -40%; left: -60%; width: 55%; pointer-events: none; z-index: 3;
+  background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--wc, #cfefff) 90%, transparent) 33%, rgba(255,255,255,.75) 50%, color-mix(in srgb, var(--wc, #cfefff) 90%, transparent) 67%, transparent 100%);
+  transform: translateX(0) skewX(-18deg); opacity: 0; animation: tileWave 7s ease-in-out infinite; animation-delay: var(--wd, 0s); }
+@keyframes tileWave { 0% { transform: translateX(0) skewX(-18deg); opacity: 0; } 3% { opacity: .9; } 16% { transform: translateX(330%) skewX(-18deg); opacity: .9; } 19%, 100% { transform: translateX(330%) skewX(-18deg); opacity: 0; } }
+.grid .tw:nth-child(1) .tile { --wd: 0.00s; --wc: #bfe9ff; }
+.grid .tw:nth-child(2) .tile { --wd: 0.28s; --wc: #d9c8ff; }
+.grid .tw:nth-child(3) .tile { --wd: 0.56s; --wc: #c6f7e2; }
+.grid .tw:nth-child(4) .tile { --wd: 0.84s; --wc: #ffd6ec; }
+.grid .tw:nth-child(5) .tile { --wd: 1.12s; --wc: #fff1b8; }
+.grid .tw:nth-child(6) .tile { --wd: 1.40s; --wc: #c8f0ff; }
+.grid .tw:nth-child(7) .tile { --wd: 1.68s; --wc: #bfe9ff; }
+.grid .tw:nth-child(8) .tile { --wd: 1.96s; --wc: #d9c8ff; }
+.grid .tw:nth-child(9) .tile { --wd: 2.24s; --wc: #c6f7e2; }
+.grid .tw:nth-child(10) .tile { --wd: 2.52s; --wc: #ffd6ec; }
+.grid .tw:nth-child(11) .tile { --wd: 2.80s; --wc: #fff1b8; }
+.grid .tw:nth-child(12) .tile { --wd: 3.08s; --wc: #c8f0ff; }
+.grid .tw:nth-child(13) .tile { --wd: 3.36s; --wc: #bfe9ff; }
+.grid .tw:nth-child(14) .tile { --wd: 3.64s; --wc: #d9c8ff; }
+.grid .tw:nth-child(15) .tile { --wd: 3.92s; --wc: #c6f7e2; }
+.grid .tw:nth-child(16) .tile { --wd: 4.20s; --wc: #ffd6ec; }
+.grid .tw:nth-child(17) .tile { --wd: 4.48s; --wc: #fff1b8; }
+.grid .tw:nth-child(18) .tile { --wd: 4.76s; --wc: #c8f0ff; }
+@media (prefers-reduced-motion: reduce) { .tile::after { animation: none; } }
 .soon-b { display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: var(--accent); }
 .ti { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 1.3px solid var(--line); background: var(--card); color: var(--accent); font: italic 700 12px 'DM Serif Display', Georgia, serif; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
 /* lignes */
