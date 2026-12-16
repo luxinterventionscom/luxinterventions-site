@@ -3,8 +3,8 @@
 // Les données (demandes, devis, signatures) restent UNIQUEMENT sur ce téléphone (localStorage) ; 📦 sauvegarde / import.
 // Les photos et signatures passent par le Worker du site (PUT /api/upload/<id>/<1|2|3>), comme les formulaires du site.
 import { luxMail, LUX_TEL, LUX_TEL_TXT } from './mail.js';
-import { tr } from './i18n.js?v=1.5.4';
-import { ic, SVC_IC } from './icons.js?v=1.5.4';
+import { tr } from './i18n.js?v=1.5.5';
+import { ic, SVC_IC } from './icons.js?v=1.5.5';
 
 // 🎨 3 thèmes au choix du client (dans « Moi ») : Classique · Nuit · Prestige — gardé sur le téléphone
 const THEMES = { classique: ['Classique', '#1B2E4B', '#E8723A', '#F7F5F0'], nuit: ['Nuit', '#0A111D', '#F08A4B', '#17243A'], prestige: ['Prestige', '#101D30', '#B8913F', '#FBF8F1'] };
@@ -42,7 +42,7 @@ if (langBar) {
   langBar.addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (!b || b.dataset.lang === LANG) return; try { localStorage.setItem('luxappLang', b.dataset.lang); } catch { /* */ } location.reload(); });
 }
 
-const APP_V = '1.5.4'; // version du logiciel (la même dans app.html ?v= et app-sw.js)
+const APP_V = '1.5.5'; // version du logiciel (la même dans app.html ?v= et app-sw.js)
 const WORKER = 'https://luxinterventions-hitcounter.weathered-tree-cfd3.workers.dev';
 const KEY = 'luxapp';
 // mêmes services, textes et étiquettes que le site (index.html, section Services) : [clé, nom, icône, couleur, nom court, description, étiquette]
@@ -177,7 +177,7 @@ function sentPop(r) {
 }
 const SCREENS = {
   home() {
-    nav('services'); setSub(db.me.nom ? 'Bonjour ' + db.me.nom.trim().split(/\s+/)[0] + ' 👋' : '');
+    nav('services'); setSub('Bonjour 👋');
     return `${installBox()}<h2>De quoi avez-vous besoin ?</h2><p class="sub">Touchez un service : dépannage ou devis.</p>
       <div class="grid">${SERVICES.map(([k, n, e, c, sh, d]) => `<div class="tw"><button class="tile" data-act="svc" data-k="${k}"><i>${ic(SVC_IC[k], 24)}</i><span>${esc(sh || n)}</span></button>${d ? `<button class="ti" data-act="go" data-to="#/info/${k}" aria-label="Infos ${esc(n)}">i</button>` : ''}</div>`).join('')}
         <div class="tw"><button class="tile" data-act="svc" data-k="autre"><i>${ic('plus', 24)}</i><span>Autre demande</span></button><button class="ti" data-act="go" data-to="#/info/autre" aria-label="Infos Autre demande">i</button></div>
@@ -190,9 +190,9 @@ const SCREENS = {
       <div class="seg" data-seg="kind"><button type="button" data-v="dommage" class="${d.kind === 'dommage' ? 'on' : ''}">🚨 Dommage</button><button type="button" data-v="devis" class="${d.kind === 'devis' ? 'on' : ''}">📝 Demande de devis</button></div>
       <label>Vous êtes <span class="req">*</span></label>
       <div class="seg" data-seg="statut">${Object.entries(STATUTS).map(([k, v]) => `<button type="button" data-v="${k}" class="${d.statut === k ? 'on' : ''}">${v}</button>`).join('')}</div>
-      <label for="f-nom">Nom et prénom (ou société) <span class="req">*</span></label><input type="text" id="f-nom" data-f="nom" value="${esc(d.nom)}" autocomplete="name" maxlength="120">
+      <label for="f-nom">Nom et prénom (ou société) <span class="req">*</span></label><input type="text" id="f-nom" data-f="nom" value="${esc(d.nom)}" autocomplete="name" maxlength="120" placeholder="ex. Jean Dupont">
       <label for="f-tel">Téléphone <span class="req">*</span></label><input type="tel" id="f-tel" data-f="tel" value="${esc(d.tel)}" autocomplete="tel" maxlength="40">
-      <label for="f-mail">E-mail (facultatif)</label><input type="email" id="f-mail" data-f="email" value="${esc(d.email)}" autocomplete="email" maxlength="120">
+      <label for="f-mail">E-mail (facultatif)</label><input type="email" id="f-mail" data-f="email" value="${esc(d.email)}" autocomplete="email" maxlength="120" placeholder="ex. jean.dupont@exemple.lu">
       <p class="sub">✓ Gardé sur ce téléphone pour la prochaine fois</p>
       <button class="btn" data-act="next1">Continuer →</button>
       <button class="btn gh" data-act="cancel">Annuler</button>`;
@@ -346,9 +346,9 @@ const SCREENS = {
     nav('moi'); setSub('Mes coordonnées'); const m = db.me;
     return `<button class="back" data-act="go" data-to="#/moi">‹ Moi</button><h2>Mes coordonnées</h2><p class="sub">Elles remplissent vos demandes toutes seules. Gardées seulement sur ce téléphone.</p>
       <label>Vous êtes</label><div class="seg" data-seg="me-statut">${Object.entries(STATUTS).map(([k, v]) => `<button type="button" data-v="${k}" class="${m.statut === k ? 'on' : ''}">${v}</button>`).join('')}</div>
-      <label for="m-nom">Nom et prénom (ou société)</label><input type="text" id="m-nom" data-me="nom" value="${esc(m.nom)}" maxlength="120">
+      <label for="m-nom">Nom et prénom (ou société)</label><input type="text" id="m-nom" data-me="nom" value="${esc(m.nom)}" maxlength="120" placeholder="ex. Jean Dupont">
       <label for="m-tel">Téléphone</label><input type="tel" id="m-tel" data-me="tel" value="${esc(m.tel)}" maxlength="40">
-      <label for="m-mail">E-mail</label><input type="email" id="m-mail" data-me="email" value="${esc(m.email)}" maxlength="120">
+      <label for="m-mail">E-mail</label><input type="email" id="m-mail" data-me="email" value="${esc(m.email)}" maxlength="120" placeholder="ex. jean.dupont@exemple.lu">
       <label for="m-adr">Adresse</label><input type="text" id="m-adr" data-me="adresse" value="${esc(m.adresse)}" maxlength="200">
       <label for="m-acc">Accès (étage, code, clés…)</label><input type="text" id="m-acc" data-me="acces" value="${esc(m.acces)}" maxlength="200">
       <button class="btn" data-act="me-save">Enregistrer</button>`;
