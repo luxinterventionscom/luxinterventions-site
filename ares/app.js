@@ -27,7 +27,7 @@ scrollHintInit();
 import { xlsxBlob } from './xlsx.js';
 import { newEspaceId, newEspaceKey, sealJson, openJson, sealBytes, newOwnerKeys, openFromTenant, sealForOwner, unb64u, b64u, newAccessCode, codeHash, wrapWithCode } from './espace-crypto.js';
 
-const VERSION = '2.330.0';
+const VERSION = '2.331.0';
 const API = document.querySelector('meta[name="ares-api"]').content;
 let firstOpen = true;
 // 🌐 numéro de la centrale : …/central-ogl/?<id> ou l'ancien …/locataires.html?t=<id> (gardé sur cet appareil)
@@ -1485,7 +1485,9 @@ function dataYears() {
   for (const d of vault.list('depenses')) if (d.date) min = Math.min(min, +d.date.slice(0, 4));
   for (const l of vault.list('locataires')) if (l.debut) min = Math.min(min, +l.debut.slice(0, 4));
   const out = [];
-  for (let y = Math.max(min, cy - 30); y <= cy + 1; y++) out.push(y);
+  let max = cy + 1; // l'année prochaine, et plus loin si un paiement d'avance y est noté
+  for (const p of vault.list('paiements')) max = Math.max(max, Math.min(p.y || cy, cy + 10));
+  for (let y = Math.max(min, cy - 30); y <= max; y++) out.push(y);
   return out;
 }
 
@@ -2780,7 +2782,8 @@ const VIEWS = {
         return html`<div class="pay-tenant">
           <div class="pay-head"><button class="name" style="background:none;border:0;font:inherit;font-weight:650;color:inherit;cursor:pointer;padding:0" data-action="open-loc" data-id="${l.id}">${fullName(l)}</button>
             ${l.logId ? html`<span class="badge">${logName(l.logId)}</span>` : ''}<span class="muted small num">${money(l.loyer)}/mois</span>
-            ${isGone(l) ? html`<span class="badge">parti le ${fmtDate(l.sortie)}</span>` : l.sortie ? html`<span class="badge warn">départ ${fmtDate(l.sortie)}</span>` : ''}</div>
+            ${isGone(l) ? html`<span class="badge">parti le ${fmtDate(l.sortie)}</span>` : l.sortie ? html`<span class="badge warn">départ ${fmtDate(l.sortie)}</span>` : ''}
+            ${isGone(l) ? '' : html`<button class="btn sm" style="margin-left:auto" data-action="avance" data-id="${l.id}" title="Paiement d'avance (plusieurs mois)">💶 Avance</button>`}</div>
           <div class="months">${MONTHS.map((_, i) => payCell(l, y, i + 1))}</div>
           <div class="pay-foot"><span>Payé <b class="green num">${money(s.paid)}</b></span><span>Impayé à ce jour <b class="num ${s.rest > 0.009 ? 'red' : 'green'}">${money(s.rest)}</b>${s.upcoming > 0.009 ? html` · <span class="muted">à venir ${money(s.upcoming)}</span>` : ''}</span></div>
           ${outsidePays(l).some((p) => p.y === y) ? html`<button class="alert warn" style="width:100%;border:0;font:inherit;text-align:left;cursor:pointer;margin-top:6px" data-action="fix-dates" data-id="${l.id}">${icon('alert')}<div>Loyer(s) payé(s) hors des dates du contrat — touchez pour corriger les dates.</div></button>` : ''}
@@ -3980,7 +3983,7 @@ const SHEETS = {
         ${msgs.length ? html`<div class="section-label">Messages envoyés depuis son app</div><div class="list">${msgs.map((t) => html`<button class="row" data-action="open-signal" data-id="${t.id}"><span class="light light-${t.statut === 'fait' ? 'green' : t.statut === 'planifie' ? 'yellow' : 'red'}"></span><span class="grow"><span class="title" style="display:block">${t.vu ? '' : '🆕 '}${t.titre.replace(/^Signalement : /, '')}</span><span class="meta">${fmtDateTime(t.sentAt)}${signalPhotos(t) ? ' · 📷 ' + signalPhotos(t) : ''}</span></span></button>`)}</div>` : ''}`;
     } else if (tab === 'pay') {
       const years = [...new Set([y, y - 1, ...paysOf(id).map((p) => p.y)])].filter((yy) => yy === y || MONTHS.some((_, i) => isDue(l, yy, i + 1) || payment(id, yy, i + 1))).sort((a, b) => b - a);
-      body = html`${years.map((yy) => {
+      body = html`${isGone(l) ? '' : html`<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn primary" data-action="avance" data-id="${id}">💶 Paiement d'avance</button></div>`}${years.map((yy) => {
         const s = yearStats(l, yy);
         return html`<div class="section-label" style="margin-top:4px">${yy} · payé <span class="green">${money(s.paid)}</span>${s.rest > 0.009 ? html` · impayé <span class="red">${money(s.rest)}</span>` : ''}${s.upcoming > 0.009 ? ` · à venir ${money(s.upcoming)}` : ''}</div>
           ${monthGrid(yy, MONTHS.map((_, i) => payCell(l, yy, i + 1, true)))}`;
@@ -4096,6 +4099,32 @@ const SHEETS = {
         </div>
         <p class="tiny muted">Le bouton Email prépare un message vers votre propre adresse. Pratique, mais toute personne qui accède à cette messagerie pourrait ouvrir le coffre : le papier reste plus sûr.</p>`,
       foot: html`<button class="btn primary" data-action="close-sheet">J'ai noté ma clé de secours</button>`,
+    };
+  },
+
+  avance({ id }) {
+    const l = vault.get('locataires', id);
+    if (!l) return null;
+    const { opts, def, arrears } = avanceStartOpts(l);
+    const modes = { virement: 'Virement', especes: 'Espèces', cheque: 'Chèque', autre: 'Autre' };
+    if (!opts.length) return { title: "💶 Paiement d'avance", narrow: true, body: html`<p>Aucun mois à payer dans les 24 prochains mois : tout est déjà payé ou le contrat se termine.</p>`, foot: html`<button class="btn" data-action="close-sheet">Fermer</button>` };
+    const y0 = Math.floor(def / 12), m0 = (def % 12) + 1, start = payState(l, y0, m0).rest;
+    return {
+      title: "💶 Paiement d'avance",
+      narrow: true,
+      body: html`<form id="f" data-form="avance" class="fields">
+        <input type="hidden" name="locId" value="${id}">
+        <div class="full"><b>${fullName(l)}</b> <span class="muted small">· ${whereOf(l)} · ${money(l.loyer)}/mois</span></div>
+        ${arrears ? html`<div class="alert warn full">${icon('alert')}<div>Il y a des mois impayés avant ce mois. Pour les couvrir d'abord, choisissez le premier impayé dans « À partir du mois ».</div></div>` : ''}
+        ${field('Montant reçu (€)', 'montant', start, { type: 'number', required: true, attrs: 'inputmode="decimal" step="0.01" min="0.01"' })}
+        <label class="field">À partir du mois<select name="start">${opts.map((k) => html`<option value="${k}" ${k === def ? new Raw('selected') : ''}>${MONTHS_FULL[k % 12]} ${Math.floor(k / 12)}</option>`)}</select></label>
+        ${field('Date du paiement', 'date', today(), { type: 'date' })}
+        <label class="field">Mode<select name="mode">${Object.entries(modes).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></label>
+        ${field('Note', 'note', '', { placeholder: "ex. payé d'avance pour 3 mois", full: true })}
+        <div class="full"><div class="section-label" style="margin-top:4px">Répartition</div><div class="av-prev">${avancePreview(l, def, start)}</div>
+        <p class="tiny muted">Le montant est réparti sur les mois, dans l'ordre : chaque mois est complété avant de passer au suivant. Chaque mois reçoit sa quittance.</p></div>
+      </form>`,
+      foot: html`<button class="btn primary" type="submit" form="f">Enregistrer</button>`,
     };
   },
 
@@ -4289,6 +4318,44 @@ function download(name, data, type) {
 }
 
 // Enregistre le mois comme payé en entier (ou complète un paiement partiel)
+// 💶 Paiement d'avance : le montant reçu remplit les mois l'un après l'autre (chaque mois est complété avant le suivant)
+function avanceAlloc(l, startK, montant) {
+  const out = [];
+  let left = Math.round(montant * 100) / 100;
+  for (let k = startK; k < startK + 120 && left > 0.009; k++) {
+    const y = Math.floor(k / 12), m = (k % 12) + 1;
+    if (!isDue(l, y, m)) { if (l.fin && k > ymOf(l.fin)) break; if (l.sortie && k > ymOf(l.sortie)) break; continue; }
+    const st = payState(l, y, m);
+    if (st.rest <= 0.009) continue;
+    const a = Math.min(st.rest, left);
+    out.push({ y, m, a, prevPaid: st.paid, due: st.due, full: a >= st.rest - 0.009 });
+    left = Math.round((left - a) * 100) / 100;
+  }
+  return { rows: out, left };
+}
+function avanceStartOpts(l) {
+  const now = new Date(), cur = ym(now.getFullYear(), now.getMonth() + 1);
+  const arr = arrearsOf(l);
+  const from = arr.length ? ym(arr[0].y, arr[0].m) : cur;
+  const opts = [];
+  for (let k = from; k <= cur + 24; k++) { const y = Math.floor(k / 12), m = (k % 12) + 1; if (isDue(l, y, m) && payState(l, y, m).rest > 0.009) opts.push(k); }
+  const def = opts.find((k) => k >= cur) ?? opts[0];
+  return { opts, def, arrears: arr.length };
+}
+function avancePreview(l, startK, montant) {
+  if (!(montant > 0)) return html`<p class="tiny muted">Tapez le montant reçu pour voir la répartition.</p>`;
+  const { rows, left } = avanceAlloc(l, startK, montant);
+  return html`<div class="list">${rows.map((r) => html`<div class="row" style="cursor:default"><span class="grow">${MONTHS_FULL[r.m - 1]} ${r.y}</span><b class="num">${money(r.a)}</b>
+    <span class="small ${r.full ? 'green' : 'amber'}">${r.full ? '✓ payé' : html`partiel · reste ${money(r.due - r.prevPaid - r.a)}`}</span></div>`)}</div>
+    ${left > 0.009 ? html`<div class="alert bad" style="margin-top:8px">${icon('alert')}<div>${money(left)} ne peuvent pas être attribués : le contrat se termine avant.</div></div>` : ''}`;
+}
+function avanceRefresh(f) {
+  const l = vault.get('locataires', f.elements.locId.value), box = f.querySelector('.av-prev');
+  if (l && box) setHtml(box, avancePreview(l, +f.elements.start.value, num(f.elements.montant.value)));
+}
+document.addEventListener('input', (e) => { const f = e.target.form; if (f && f.dataset.form === 'avance') avanceRefresh(f); });
+document.addEventListener('change', (e) => { const f = e.target.form; if (f && f.dataset.form === 'avance') avanceRefresh(f); });
+
 async function payFull(locId, y, m) {
   const l = vault.get('locataires', locId);
   if (!l) return;
@@ -4812,6 +4879,7 @@ const ACTIONS = {
   'end-imm': (d) => openSheet('endimm-form', d.id),
   'close-sheet': async () => { if (await leaveSheetOk()) { sheetDirty = false; goBack(); } },
   pay: (d) => payFull(d.loc, +d.y, +d.m),
+  avance: (d) => openOver('avance', d.id),
 
   async 'toggle-pay'(d) {
     const l = vault.get('locataires', d.loc);
@@ -5411,6 +5479,24 @@ const FORMS = {
     }, nu ? 'Locataire remplacé' : 'Départ enregistré', nu ? `${fullName(old)} → ${fullName(nu)} (${where}), sortie le ${fmtDate(sortie)}` : `${fullName(old)} quitte ${where} le ${fmtDate(sortie)}`, old.id);
     toast(nu ? `${fullName(nu)} enregistré · ${fullName(old)} archivé` : 'Départ enregistré · logement vacant');
     if (old.logId) openSheet('log', old.logId); else openSheet('loc', nu ? nu.id : old.id);
+  },
+
+  async avance(fd) {
+    const locId = fd.get('locId'), l = vault.get('locataires', locId);
+    if (!l) return;
+    const montant = num(fd.get('montant'));
+    if (!(montant > 0)) return toast('Tapez le montant reçu', { bad: true });
+    const { rows, left } = avanceAlloc(l, +fd.get('start'), montant);
+    if (left > 0.009) return toast('Le montant dépasse les loyers prévus par le contrat', { bad: true });
+    const note = fd.get('note').trim() || "Paiement d'avance", date = fd.get('date') || today(), mode = fd.get('mode');
+    await vault.mutate((tx) => {
+      for (const r of rows) {
+        const k = payKey(locId, r.y, r.m), prev = vault.get('paiements', k);
+        tx.put('paiements', { ...(prev || {}), id: k, locId, y: r.y, m: r.m, montant: Math.round((r.prevPaid + r.a) * 100) / 100, date, mode, note: prev && prev.note ? prev.note + ' · ' + note : note });
+      }
+    }, "Paiement d'avance", `${fullName(l)} — ${money(montant)} : ${rows.map((r) => MONTHS_FULL[r.m - 1] + ' ' + r.y).join(', ')}`, locId);
+    toast(`Paiement d'avance enregistré · ${rows.length} mois`);
+    goBack();
   },
 
   async pay(fd) {
